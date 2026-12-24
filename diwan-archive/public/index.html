@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ديوان العشيرة الرقمي — سما الروسان | الأرشيف</title>
+  <meta name="description" content="المكتبة والأرشيف المصوّر والمتلفز لبلدة سما الروسان، برقم مرجعي ثابت لكل مادة.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div>
+        <h1>ديوان العشيرة الرقمي — سما الروسان</h1>
+        <p>المكتبة والأرشيف</p>
+      </div>
+      <div class="top-actions">
+        <button id="addBtn" class="btn gold" type="button" hidden>+ إضافة سجل</button>
+        <button id="adminBtn" class="btn ghost" type="button">🔐 دخول الأدمن</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form id="filters" class="filters" role="search" autocomplete="off">
+      <input id="q" type="search" placeholder="ابحث بالرقم المرجعي أو العنوان أو الوصف…" aria-label="بحث" maxlength="100">
+      <select id="kind" aria-label="النوع">
+        <option value="">الكل (صور وفيديو)</option>
+        <option value="IMG">📷 صور</option>
+        <option value="VID">🎥 فيديو</option>
+      </select>
+      <select id="topic" aria-label="الموضوع"><option value="">كل الموضوعات</option></select>
+      <select id="era" aria-label="الفترة"><option value="">كل الفترات</option></select>
+    </form>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section id="grid" class="grid" aria-label="سجلات الأرشيف"></section>
+    <nav id="pager" class="pager" aria-label="التنقل بين الصفحات"></nav>
+  </main>
+
+  <!-- تسجيل دخول الأدمن: كلمة السر تُكتب هنا وقت الدخول فقط ولا تُخزَّن في الكود -->
+  <dialog id="loginDlg" class="dlg">
+    <form id="loginForm" method="dialog" class="stack">
+      <h2>دخول الأدمن</h2>
+      <label for="tokenInput">كلمة سر الأدمن</label>
+      <input id="tokenInput" type="password" autocomplete="current-password" dir="ltr" required>
+      <p id="loginErr" class="err" role="alert"></p>
+      <div class="row">
+        <button class="btn" type="submit">دخول</button>
+        <button class="btn ghost" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- إضافة سجل -->
+  <dialog id="addDlg" class="dlg wide">
+    <form id="addForm" method="dialog" class="stack">
+      <h2>إضافة سجل إلى الأرشيف</h2>
+      <p class="hint">الرقم المرجعي وتاريخ النشر يُولَّدان تلقائيًا.</p>
+      <div class="two">
+        <div><label for="fKind">النوع</label>
+          <select id="fKind"><option value="IMG">📷 صور (SR-IMG)</option><option value="VID">🎥 فيديو يوتيوب (SR-VID)</option></select></div>
+        <div><label for="fDate">التاريخ (سنة أو وصف)</label>
+          <input id="fDate" maxlength="60" placeholder="مثال: 1985 أو صيف 2010"></div>
+      </div>
+      <div class="two">
+        <div><label for="fTopic">الموضوع</label><select id="fTopic"></select></div>
+        <div><label for="fEra">الفترة</label><select id="fEra"></select></div>
+      </div>
+      <label for="fTitle">العنوان</label>
+      <input id="fTitle" maxlength="300" required>
+      <label for="fDesc">الوصف</label>
+      <textarea id="fDesc" rows="3" maxlength="4000"></textarea>
+
+      <div id="grpImg" class="stack">
+        <label for="fFiles">صور (يمكن اختيار عدة صور) — تُرفع إلى Cloudinary</label>
+        <input id="fFiles" type="file" accept="image/*" multiple>
+        <div id="upList" class="uplist"></div>
+      </div>
+      <div id="grpVid" class="stack" hidden>
+        <label for="fYt">رابط يوتيوب</label>
+        <input id="fYt" type="url" dir="ltr" placeholder="https://www.youtube.com/watch?v=...">
+        <p class="hint">الفيديوهات تُضاف عبر الرابط فقط (يُفضَّل «غير مدرج Unlisted»).</p>
+      </div>
+
+      <p id="addErr" class="err" role="alert"></p>
+      <div class="row">
+        <button id="saveBtn" class="btn gold" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- عرض الصورة مكبّرة -->
+  <dialog id="lbDlg" class="dlg lb">
+    <button class="lb-x btn ghost" type="button" data-close aria-label="إغلاق">✕</button>
+    <button id="lbPrev" class="lb-nav lb-next btn ghost" type="button" aria-label="التالية">›</button>
+    <img id="lbImg" alt="">
+    <button id="lbNext" class="lb-nav lb-prev btn ghost" type="button" aria-label="السابقة">‹</button>
+    <p id="lbCount" class="lb-count"></p>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
