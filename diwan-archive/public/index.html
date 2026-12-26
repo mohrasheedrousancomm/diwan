@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ديوان العشيرة الرقمي — سما الروسان | الأرشيف</title>
-  <meta name="description" content="المكتبة والأرشيف المصوّر والمتلفز لبلدة سما الروسان، برقم مرجعي ثابت لكل مادة.">
+  <title>ديوان العشيرة الرقمي — سما الروسان</title>
+  <meta name="description" content="المنصة الموحدة لبلدة سما الروسان: الأرشيف، بنك الأجهزة الطبية، المهنيون والمشاريع البيتية، وتجمع الشباب.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
@@ -16,32 +16,98 @@
     <div class="wrap top-row">
       <div>
         <h1>ديوان العشيرة الرقمي — سما الروسان</h1>
-        <p>المكتبة والأرشيف</p>
+        <p id="subTitle">المكتبة والأرشيف والخدمات المجتمعية</p>
       </div>
       <div class="top-actions">
         <button id="addBtn" class="btn gold" type="button" hidden>+ إضافة سجل</button>
         <button id="adminBtn" class="btn ghost" type="button">🔐 دخول الأدمن</button>
       </div>
     </div>
+    <nav class="wrap" aria-label="أقسام المنصة" style="display:flex;gap:.5rem;flex-wrap:wrap;padding-bottom:.75rem">
+      <button class="btn sm ghost" type="button" data-tab="archive" aria-pressed="true">📚 الأرشيف</button>
+      <button class="btn sm ghost" type="button" data-tab="devices" aria-pressed="false">🩺 بنك الأجهزة الطبية</button>
+      <button class="btn sm ghost" type="button" data-tab="professionals" aria-pressed="false">🛠️ المهنيون والمشاريع البيتية</button>
+      <button class="btn sm ghost" type="button" data-tab="youth" aria-pressed="false">🌱 تجمع شباب سما الروسان</button>
+    </nav>
   </header>
 
   <main class="wrap">
-    <form id="filters" class="filters" role="search" autocomplete="off">
-      <input id="q" type="search" placeholder="ابحث بالرقم المرجعي أو العنوان أو الوصف…" aria-label="بحث" maxlength="100">
-      <select id="kind" aria-label="النوع">
-        <option value="">الكل (صور وفيديو)</option>
-        <option value="IMG">📷 صور</option>
-        <option value="VID">🎥 فيديو</option>
-      </select>
-      <select id="topic" aria-label="الموضوع"><option value="">كل الموضوعات</option></select>
-      <select id="era" aria-label="الفترة"><option value="">كل الفترات</option></select>
-    </form>
-    <p id="status" class="status" role="status" aria-live="polite"></p>
-    <section id="grid" class="grid" aria-label="سجلات الأرشيف"></section>
-    <nav id="pager" class="pager" aria-label="التنقل بين الصفحات"></nav>
+    <section id="statsBar" class="status" aria-label="إحصاءات المنصة" style="display:flex;gap:1rem;flex-wrap:wrap">
+      <span>الأرشيف: <strong id="stArchive">—</strong></span>
+      <span>أجهزة متاحة: <strong id="stDevices">—</strong></span>
+      <span>المهنيون والمشاريع: <strong id="stPros">—</strong></span>
+      <span>مبادرات الشباب: <strong id="stYouth">—</strong></span>
+    </section>
+
+    <!-- تبويب الأرشيف -->
+    <div id="tabArchive">
+      <form id="filters" class="filters" role="search" autocomplete="off">
+        <input id="q" type="search" placeholder="ابحث بالرقم المرجعي أو العنوان أو الوصف…" aria-label="بحث" maxlength="100">
+        <select id="kind" aria-label="النوع">
+          <option value="">الكل (صور وفيديو)</option>
+          <option value="IMG">📷 صور</option>
+          <option value="VID">🎥 فيديو</option>
+        </select>
+        <select id="topic" aria-label="الموضوع"><option value="">كل الموضوعات</option></select>
+        <select id="era" aria-label="الفترة"><option value="">كل الفترات</option></select>
+      </form>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <section id="grid" class="grid" aria-label="سجلات الأرشيف"></section>
+      <nav id="pager" class="pager" aria-label="التنقل بين الصفحات"></nav>
+    </div>
+
+    <!-- تبويب بنك الأجهزة الطبية -->
+    <div id="tabDevices" hidden>
+      <form id="devFilters" class="filters" role="search" autocomplete="off">
+        <input id="devQ" type="search" placeholder="ابحث باسم الجهاز أو المرجع…" maxlength="120">
+        <select id="devAvail">
+          <option value="">كل الحالات</option>
+          <option value="available">متاح</option>
+          <option value="loaned">مُعار</option>
+          <option value="reserved">محجوز</option>
+        </select>
+      </form>
+      <p id="devStatus" class="status"></p>
+      <section id="devGrid" class="grid"></section>
+    </div>
+
+    <!-- تبويب المهنيين والمشاريع البيتية -->
+    <div id="tabProfessionals" hidden>
+      <form id="proFilters" class="filters" role="search" autocomplete="off">
+        <input id="proQ" type="search" placeholder="ابحث بالاسم أو التخصص…" maxlength="120">
+        <select id="proType">
+          <option value="">الكل</option>
+          <option value="professional">مهني / حرفي</option>
+          <option value="home_business">مشروع بيتي</option>
+        </select>
+      </form>
+      <p id="proStatus" class="status"></p>
+      <section id="proGrid" class="grid"></section>
+    </div>
+
+    <!-- تبويب تجمع شباب سما الروسان -->
+    <div id="tabYouth" hidden>
+      <form id="youthFilters" class="filters" autocomplete="off">
+        <select id="youthPillar">
+          <option value="">كل المحاور</option>
+          <option value="heritage_pitch">مبادرة التراث</option>
+          <option value="student_fund">صندوق الطلبة</option>
+          <option value="tree_planting">التشجير</option>
+          <option value="survey">مسح واستبيان</option>
+        </select>
+        <select id="youthStatusFilter">
+          <option value="">كل الحالات</option>
+          <option value="active">نشطة</option>
+          <option value="pending">قيد التجهيز</option>
+          <option value="completed">مكتملة</option>
+        </select>
+      </form>
+      <p id="youthStatus" class="status"></p>
+      <section id="youthGrid" class="grid"></section>
+    </div>
   </main>
 
-  <!-- تسجيل دخول الأدمن: كلمة السر تُكتب هنا وقت الدخول فقط ولا تُخزَّن في الكود -->
+  <!-- تسجيل دخول الأدمن -->
   <dialog id="loginDlg" class="dlg">
     <form id="loginForm" method="dialog" class="stack">
       <h2>دخول الأدمن</h2>
@@ -55,7 +121,7 @@
     </form>
   </dialog>
 
-  <!-- إضافة سجل -->
+  <!-- إضافة سجل للأرشيف -->
   <dialog id="addDlg" class="dlg wide">
     <form id="addForm" method="dialog" class="stack">
       <h2>إضافة سجل إلى الأرشيف</h2>
@@ -83,12 +149,99 @@
       <div id="grpVid" class="stack" hidden>
         <label for="fYt">رابط يوتيوب</label>
         <input id="fYt" type="url" dir="ltr" placeholder="https://www.youtube.com/watch?v=...">
-        <p class="hint">الفيديوهات تُضاف عبر الرابط فقط (يُفضَّل «غير مدرج Unlisted»).</p>
       </div>
 
       <p id="addErr" class="err" role="alert"></p>
       <div class="row">
         <button id="saveBtn" class="btn gold" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- إضافة جهاز طبي -->
+  <dialog id="devDlg" class="dlg wide">
+    <form id="devForm" method="dialog" class="stack">
+      <h2>إضافة جهاز إلى بنك الأجهزة الطبية</h2>
+      <div class="two">
+        <div><label for="dName">اسم الجهاز</label><input id="dName" maxlength="160" required></div>
+        <div><label for="dCat">التصنيف</label><input id="dCat" maxlength="80" placeholder="تنفس، قياس، كرسي…"></div>
+      </div>
+      <div class="two">
+        <div><label for="dCond">الحالة الفنية</label>
+          <select id="dCond"><option value="good">جيدة</option><option value="new">جديد</option><option value="needs_maintenance">يحتاج صيانة</option></select></div>
+        <div><label for="dAvail">التوفر</label>
+          <select id="dAvail"><option value="available">متاح</option><option value="reserved">محجوز</option><option value="loaned">مُعار</option></select></div>
+      </div>
+      <div class="two">
+        <div><label for="dOwner">الجهة / المتبرع</label><input id="dOwner" maxlength="120"></div>
+        <div><label for="dContact">التواصل</label><input id="dContact" maxlength="120"></div>
+      </div>
+      <label for="dLoc">موقع الاستلام / ملاحظة</label>
+      <input id="dLoc" maxlength="140">
+      <label for="dNotes">ملاحظات</label>
+      <textarea id="dNotes" rows="2" maxlength="1000"></textarea>
+      <p id="devErr" class="err" role="alert"></p>
+      <div class="row">
+        <button class="btn gold" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- إضافة مهني / مشروع بيتي -->
+  <dialog id="proDlg" class="dlg wide">
+    <form id="proForm" method="dialog" class="stack">
+      <h2>إضافة مهني أو مشروع بيتي</h2>
+      <div class="two">
+        <div><label for="pName">الاسم</label><input id="pName" maxlength="160" required></div>
+        <div><label for="pSpec">التخصص / النشاط</label><input id="pSpec" maxlength="120" required></div>
+      </div>
+      <div class="two">
+        <div><label for="pType">النوع</label>
+          <select id="pType"><option value="professional">مهني / حرفي</option><option value="home_business">مشروع بيتي</option></select></div>
+        <div><label for="pArea">المنطقة / الحي</label><input id="pArea" maxlength="140"></div>
+      </div>
+      <label for="pContact">رقم التواصل</label>
+      <input id="pContact" maxlength="120">
+      <label for="pDesc">الوصف</label>
+      <textarea id="pDesc" rows="2" maxlength="1000"></textarea>
+      <p id="proErr" class="err" role="alert"></p>
+      <div class="row">
+        <button class="btn gold" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- إضافة مبادرة شبابية -->
+  <dialog id="youthDlg" class="dlg wide">
+    <form id="youthForm" method="dialog" class="stack">
+      <h2>إضافة مبادرة لتجمع شباب سما الروسان</h2>
+      <label for="yTitle">عنوان المبادرة</label>
+      <input id="yTitle" maxlength="180" required>
+      <div class="two">
+        <div><label for="yPillar">المحور</label>
+          <select id="yPillar">
+            <option value="heritage_pitch">مبادرة التراث</option>
+            <option value="student_fund">صندوق الطلبة</option>
+            <option value="tree_planting">التشجير</option>
+            <option value="survey">مسح واستبيان</option>
+          </select></div>
+        <div><label for="yStatus">الحالة</label>
+          <select id="yStatus">
+            <option value="active">نشطة</option>
+            <option value="pending">قيد التجهيز</option>
+            <option value="completed">مكتملة</option>
+          </select></div>
+      </div>
+      <label for="yLink">رابط خارجي (اختياري)</label>
+      <input id="yLink" type="url" dir="ltr" placeholder="https://...">
+      <label for="ySummary">الملخص</label>
+      <textarea id="ySummary" rows="3" maxlength="1500"></textarea>
+      <p id="youthErr" class="err" role="alert"></p>
+      <div class="row">
+        <button class="btn gold" type="submit">حفظ</button>
         <button class="btn ghost" type="button" data-close>إلغاء</button>
       </div>
     </form>
