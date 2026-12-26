@@ -3,6 +3,7 @@
 
   const $ = (s, r = document) => r.querySelector(s);
   const state = {
+    tab: 'archive',
     page: 1, limit: 12, cfg: null, items: [], data: null,
     token: sessionStorage.getItem('diwan_admin') || '',
     images: [], uploading: 0
@@ -10,8 +11,6 @@
   const MAX_IMG_MB = 10;
   const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 
-  /* ---------- أدوات ---------- */
-  // يبني عناصر DOM بدون innerHTML: كل نص يُعرض كنص فقط (حماية من XSS)
   function el(tag, props = {}, ...kids) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -53,20 +52,10 @@
   }
 
   async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = el('textarea', { readonly: true });
-      ta.value = text;
-      document.body.append(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch { /* تجاهل */ }
-      ta.remove();
-    }
+    try { await navigator.clipboard.writeText(text); } catch { /* تجاهل */ }
     toast('تم نسخ المرجع: ' + text);
   }
 
-  // تحسين صور Cloudinary: صيغة وجودة تلقائيتان وعرض محدد
   function cld(url, w) {
     if (!/^https:\/\/res\.cloudinary\.com\//.test(url) || !url.includes('/image/upload/')) return url;
     return url.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_' + w + '/');
@@ -77,7 +66,49 @@
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
-  /* ---------- القائمة ---------- */
+  /* ---------- الإحصاءات والتبويبات ---------- */
+  async function loadStats() {
+    try {
+      const s = await api('/api/stats');
+      $('#stArchive').textContent = s.archive ?? 0;
+      $('#stDevices').textContent = s.availableDevices ?? 0;
+      $('#stPros').textContent = s.professionals ?? 0;
+      $('#stYouth').textContent = s.youthInitiatives ?? 0;
+    } catch { /* تجاهل */ }
+  }
+
+  const TAB_META = {
+    archive: { pane: '#tabArchive', title: 'المكتبة والأرشيف', add: '+ إضافة سجل' },
+    devices: { pane: '#tabDevices', title: 'بنك الأجهزة الطبية', add: '+ إضافة جهاز' },
+    professionals: { pane: '#tabProfessionals', title: 'المهنيون والمشاريع البيتية', add: '+ إضافة مهني/مشروع' },
+    youth: { pane: '#tabYouth', title: 'تجمع شباب سما الروسان', add: '+ إضافة مبادرة' }
+  };
+
+  function switchTab(tab) {
+    state.tab = TAB_META[tab] ? tab : 'archive';
+    for (const [k, m] of Object.entries(TAB_META)) {
+      $(m.pane).hidden = k !== state.tab;
+    }
+    document.querySelectorAll('[data-tab]').forEach((b) => {
+      const active = b.dataset.tab === state.tab;
+      b.setAttribute('aria-pressed', String(active));
+      b.classList.toggle('gold', active);
+      b.classList.toggle('ghost', !active);
+    });
+    $('#subTitle').textContent = TAB_META[state.tab].title;
+    $('#addBtn').textContent = TAB_META[state.tab].add;
+    if (state.tab === 'archive') load();
+    else if (state.tab === 'devices') loadDevices();
+    else if (state.tab === 'professionals') loadProfessionals();
+    else if (state.tab === 'youth') loadYouth();
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]');
+    if (t) switchTab(t.dataset.tab);
+  });
+
+  /* ---------- الأرشيف ---------- */
   function filters() {
     return { q: $('#q').value.trim(), kind: $('#kind').value, topic: $('#topic').value, era: $('#era').value };
   }
@@ -88,9 +119,6 @@
     const f = filters();
     const qs = new URLSearchParams({ page: state.page, limit: state.limit });
     for (const [k, v] of Object.entries(f)) if (v) qs.set(k, v);
-    const shown = new URLSearchParams(qs);
-    shown.delete('limit');
-    history.replaceState(null, '', shown.toString() ? '?' + shown : location.pathname);
     $('#status').textContent = 'جارٍ التحميل…';
     try {
       const data = await api('/api/archive?' + qs);
@@ -106,38 +134,27 @@
     const isImg = it.kind === 'IMG';
     const urls = Array.isArray(it.image_urls) ? it.image_urls : [];
     const media = el('div', { class: 'media' });
-
     if (isImg && urls.length) {
-      media.append(
-        el('button', { class: 'zoom', type: 'button', dataset: { act: 'zoom', id: it.id, i: 0 }, 'aria-label': 'تكبير الصورة' },
-          el('img', { loading: 'lazy', decoding: 'async', width: 800, height: 600, alt: it.title, src: cld(urls[0], 800) })));
-      if (urls.length > 1) media.append(el('span', { class: 'count-badge', text: urls.length + ' صور' }));
+      media.append(el('button', { class: 'zoom', type: 'button', dataset: { act: 'zoom', id: it.id, i: 0 }, 'aria-label': 'تكبير الصورة' },
+        el('img', { loading: 'lazy', decoding: 'async', width: 800, height: 600, alt: it.title, src: cld(urls[0], 800) })));
     } else if (!isImg && YT_ID.test(it.youtube_id || '')) {
-      media.append(
-        el('button', { class: 'yt', type: 'button', dataset: { act: 'yt', yt: it.youtube_id, title: it.title }, 'aria-label': 'تشغيل الفيديو: ' + it.title },
-          el('img', { loading: 'lazy', decoding: 'async', width: 480, height: 360, alt: '', src: 'https://i.ytimg.com/vi/' + it.youtube_id + '/hqdefault.jpg' }),
-          el('span', { class: 'play', 'aria-hidden': 'true', text: '▶' })));
+      media.append(el('button', { class: 'yt', type: 'button', dataset: { act: 'yt', yt: it.youtube_id, title: it.title } },
+        el('img', { loading: 'lazy', decoding: 'async', width: 480, height: 360, alt: '', src: 'https://i.ytimg.com/vi/' + it.youtube_id + '/hqdefault.jpg' }),
+        el('span', { class: 'play', 'aria-hidden': 'true', text: '▶' })));
     }
-
-    const thumbs = isImg && urls.length > 1
-      ? el('div', { class: 'thumbs' }, urls.map((u, i) =>
-          el('button', { type: 'button', dataset: { act: 'zoom', id: it.id, i }, 'aria-label': 'صورة ' + (i + 1) },
-            el('img', { loading: 'lazy', decoding: 'async', alt: '', width: 112, height: 112, src: cld(u, 160) }))))
-      : null;
-
     const meta = [it.topic, it.era, it.item_date].filter(Boolean).join(' • ');
     return el('article', { class: 'card' },
-      media, thumbs,
+      media,
       el('div', { class: 'body' },
         el('div', { class: 'row between' },
           el('span', { class: 'badge', text: isImg ? '📷 صور' : '🎥 فيديو' }),
-          el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, title: 'انقر لنسخ الرقم المرجعي', text: it.ref_code })),
+          el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
         el('h3', { text: it.title }),
         el('div', { class: 'meta', text: meta }),
         it.description ? el('p', { class: 'desc', text: it.description }) : null,
         el('div', { class: 'pub', text: 'تاريخ النشر: ' + fmtDate(it.published_at) }),
         state.token ? el('div', { class: 'row' },
-          el('button', { class: 'btn sm danger', type: 'button', dataset: { act: 'del', id: it.id, ref: it.ref_code }, text: 'حذف' })) : null));
+          el('button', { class: 'btn sm danger', type: 'button', dataset: { act: 'del', type: 'archive', id: it.id, ref: it.ref_code }, text: 'حذف' })) : null));
   }
 
   function render() {
@@ -161,31 +178,103 @@
     nav.replaceChildren(btn('السابق', d.page - 1, '', d.page <= 1), ...nums, btn('التالي', d.page + 1, '', d.page >= d.totalPages));
   }
 
-  /* ---------- أحداث القائمة (بدون onclick داخل HTML) ---------- */
-  $('#grid').addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act]');
-    if (!t) return;
-    const { act } = t.dataset;
-    if (act === 'copy') copyText(t.dataset.ref);
-    else if (act === 'yt') playYouTube(t);
-    else if (act === 'zoom') {
-      const it = state.items.find((x) => String(x.id) === t.dataset.id);
-      if (it) openLightbox(it.image_urls, Number(t.dataset.i) || 0, it.title);
-    } else if (act === 'del') deleteItem(t.dataset.id, t.dataset.ref);
-  });
+  /* ---------- بنك الأجهزة الطبية ---------- */
+  async function loadDevices() {
+    const qs = new URLSearchParams();
+    const q = $('#devQ').value.trim();
+    const av = $('#devAvail').value;
+    if (q) qs.set('q', q);
+    if (av) qs.set('availability', av);
+    $('#devStatus').textContent = 'جارٍ التحميل…';
+    try {
+      const { items } = await api('/api/devices?' + qs);
+      $('#devStatus').textContent = items.length ? items.length + ' جهاز' : 'لا توجد أجهزة مسجلة بعد.';
+      $('#devGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+        el('div', { class: 'body' },
+          el('div', { class: 'row between' },
+            el('span', { class: 'badge', text: it.availability }),
+            el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+          el('h3', { text: it.device_name }),
+          el('div', { class: 'meta', text: [it.category, it.condition_status, it.location_note].filter(Boolean).join(' • ') }),
+          it.notes ? el('p', { class: 'desc', text: it.notes }) : null,
+          it.contact_info ? el('div', { class: 'pub', text: 'التواصل: ' + it.contact_info }) : null,
+          state.token ? el('button', { class: 'btn sm danger', type: 'button', dataset: { act: 'del', type: 'devices', id: it.id, ref: it.ref_code }, text: 'حذف' }) : null))));
+    } catch (e) { $('#devStatus').textContent = e.message; }
+  }
 
-  // لا يُحمَّل iframe إلا عند النقر
+  /* ---------- المهنيون والمشاريع البيتية ---------- */
+  async function loadProfessionals() {
+    const qs = new URLSearchParams();
+    const q = $('#proQ').value.trim();
+    const t = $('#proType').value;
+    if (q) qs.set('q', q);
+    if (t) qs.set('service_type', t);
+    $('#proStatus').textContent = 'جارٍ التحميل…';
+    try {
+      const { items } = await api('/api/professionals?' + qs);
+      $('#proStatus').textContent = items.length ? items.length + ' سجل' : 'لا توجد سجلات بعد.';
+      $('#proGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+        el('div', { class: 'body' },
+          el('div', { class: 'row between' },
+            el('span', { class: 'badge', text: it.service_type === 'home_business' ? 'مشروع بيتي' : 'مهني' }),
+            el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+          el('h3', { text: it.full_name }),
+          el('div', { class: 'meta', text: [it.specialty, it.area_note].filter(Boolean).join(' • ') }),
+          it.description ? el('p', { class: 'desc', text: it.description }) : null,
+          it.contact_info ? el('div', { class: 'pub', text: 'التواصل: ' + it.contact_info }) : null,
+          state.token ? el('button', { class: 'btn sm danger', type: 'button', dataset: { act: 'del', type: 'professionals', id: it.id, ref: it.ref_code }, text: 'حذف' }) : null))));
+    } catch (e) { $('#proStatus').textContent = e.message; }
+  }
+
+  /* ---------- تجمع شباب سما الروسان ---------- */
+  async function loadYouth() {
+    const qs = new URLSearchParams();
+    const p = $('#youthPillar').value;
+    const s = $('#youthStatusFilter').value;
+    if (p) qs.set('pillar', p);
+    if (s) qs.set('status', s);
+    $('#youthStatus').textContent = 'جارٍ التحميل…';
+    try {
+      const { items } = await api('/api/youth-initiatives?' + qs);
+      $('#youthStatus').textContent = items.length ? items.length + ' مبادرة' : 'لا توجد مبادرات مسجلة بعد.';
+      $('#youthGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+        el('div', { class: 'body' },
+          el('div', { class: 'row between' },
+            el('span', { class: 'badge', text: it.status }),
+            el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+          el('h3', { text: it.title }),
+          el('div', { class: 'meta', text: it.pillar }),
+          it.summary ? el('p', { class: 'desc', text: it.summary }) : null,
+          it.external_link ? el('a', { href: it.external_link, target: '_blank', rel: 'noopener noreferrer', text: 'فتح الرابط' }) : null,
+          state.token ? el('button', { class: 'btn sm danger', type: 'button', dataset: { act: 'del', type: 'youth-initiatives', id: it.id, ref: it.ref_code }, text: 'حذف' }) : null))));
+    } catch (e) { $('#youthStatus').textContent = e.message; }
+  }
+
+  /* ---------- أحداث القوائم ---------- */
+  for (const sel of ['#grid', '#devGrid', '#proGrid', '#youthGrid']) {
+    $(sel).addEventListener('click', (e) => {
+      const t = e.target.closest('[data-act]');
+      if (!t) return;
+      const { act } = t.dataset;
+      if (act === 'copy') copyText(t.dataset.ref);
+      else if (act === 'yt') playYouTube(t);
+      else if (act === 'zoom') {
+        const it = state.items.find((x) => String(x.id) === t.dataset.id);
+        if (it) openLightbox(it.image_urls, Number(t.dataset.i) || 0, it.title);
+      } else if (act === 'del') deleteAny(t.dataset.type, t.dataset.id, t.dataset.ref);
+    });
+  }
+
   function playYouTube(btn) {
     const id = btn.dataset.yt;
     if (!YT_ID.test(id || '')) return;
-    const ifr = el('iframe', {
+    btn.replaceWith(el('iframe', {
       src: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0',
       title: btn.dataset.title || 'فيديو',
       allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
       allowfullscreen: true,
       referrerpolicy: 'strict-origin-when-cross-origin'
-    });
-    btn.replaceWith(ifr);
+    }));
   }
 
   $('#pager').addEventListener('click', (e) => {
@@ -193,7 +282,6 @@
     if (!b || b.disabled) return;
     state.page = Number(b.dataset.page);
     load();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   let debounce;
@@ -201,9 +289,11 @@
     clearTimeout(debounce);
     debounce = setTimeout(() => { state.page = 1; load(); }, e.target.id === 'q' ? 350 : 0);
   });
-  $('#filters').addEventListener('submit', (e) => { e.preventDefault(); state.page = 1; load(); });
+  $('#devFilters').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(loadDevices, 250); });
+  $('#proFilters').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(loadProfessionals, 250); });
+  $('#youthFilters').addEventListener('change', loadYouth);
 
-  /* ---------- عرض الصورة مكبّرة ---------- */
+  /* ---------- Lightbox ---------- */
   const lb = { urls: [], i: 0, title: '' };
   function showLb() {
     $('#lbImg').src = cld(lb.urls[lb.i], 1600);
@@ -221,9 +311,6 @@
   $('#lbPrev').addEventListener('click', () => step(1));
   $('#lbNext').addEventListener('click', () => step(-1));
   $('#lbDlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
-  $('#lbDlg').addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight') step(-1); else if (e.key === 'ArrowLeft') step(1);
-  });
   $('#lbDlg').addEventListener('close', () => { $('#lbImg').removeAttribute('src'); });
   document.addEventListener('click', (e) => { const c = e.target.closest('[data-close]'); if (c) c.closest('dialog').close(); });
 
@@ -231,7 +318,7 @@
   function adminUI() {
     $('#addBtn').hidden = !state.token;
     $('#adminBtn').textContent = state.token ? '🚪 خروج الأدمن' : '🔐 دخول الأدمن';
-    render();
+    switchTab(state.tab);
   }
 
   $('#adminBtn').addEventListener('click', () => {
@@ -263,34 +350,30 @@
       $('#loginDlg').close();
       adminUI();
       toast('تم الدخول كأدمن.');
-    } catch (ex) {
-      err.textContent = ex.message;
-    }
+    } catch (ex) { err.textContent = ex.message; }
   });
 
-  async function deleteItem(id, ref) {
+  async function deleteAny(type, id, ref) {
     if (!confirm('حذف السجل ' + ref + ' نهائيًا؟')) return;
+    const map = {
+      archive: '/api/archive/',
+      devices: '/api/devices/',
+      professionals: '/api/professionals/',
+      'youth-initiatives': '/api/youth-initiatives/'
+    };
     try {
-      await api('/api/archive/' + encodeURIComponent(id), { method: 'DELETE', auth: true });
+      await api((map[type] || '/api/archive/') + encodeURIComponent(id), { method: 'DELETE', auth: true });
       toast('تم حذف ' + ref);
-      load();
-    } catch (e) {
-      if (e.status === 401) { state.token = ''; sessionStorage.removeItem('diwan_admin'); adminUI(); }
-      toast(e.message);
-    }
+      loadStats();
+      switchTab(state.tab);
+    } catch (e) { toast(e.message); }
   }
 
-  /* ---------- نموذج الإضافة + رفع الصور إلى Cloudinary ---------- */
-  function fillSelect(sel, list) { sel.replaceChildren(...list.map((v) => el('option', { value: v, text: v }))); }
-
-  function syncKind() {
-    const vid = $('#fKind').value === 'VID';
-    $('#grpImg').hidden = vid;
-    $('#grpVid').hidden = !vid;
-  }
-  $('#fKind').addEventListener('change', syncKind);
-
+  /* ---------- فتح نافذة الإضافة حسب التبويب ---------- */
   $('#addBtn').addEventListener('click', () => {
+    if (state.tab === 'devices') { $('#devForm').reset(); $('#devErr').textContent = ''; $('#devDlg').showModal(); return; }
+    if (state.tab === 'professionals') { $('#proForm').reset(); $('#proErr').textContent = ''; $('#proDlg').showModal(); return; }
+    if (state.tab === 'youth') { $('#youthForm').reset(); $('#youthErr').textContent = ''; $('#youthDlg').showModal(); return; }
     state.images = [];
     $('#addForm').reset();
     $('#upList').replaceChildren();
@@ -299,7 +382,79 @@
     $('#addDlg').showModal();
   });
 
-  // تصغير الصورة قبل الرفع لتوفير حصة Cloudinary
+  $('#devForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#devErr').textContent = '';
+    try {
+      const rec = await api('/api/devices', {
+        method: 'POST', auth: true,
+        body: {
+          device_name: $('#dName').value.trim(),
+          category: $('#dCat').value.trim(),
+          condition_status: $('#dCond').value,
+          availability: $('#dAvail').value,
+          owner_name: $('#dOwner').value.trim(),
+          contact_info: $('#dContact').value.trim(),
+          location_note: $('#dLoc').value.trim(),
+          notes: $('#dNotes').value.trim()
+        }
+      });
+      $('#devDlg').close();
+      toast('تمت إضافة الجهاز: ' + rec.ref_code);
+      loadStats(); loadDevices();
+    } catch (ex) { $('#devErr').textContent = ex.message; }
+  });
+
+  $('#proForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#proErr').textContent = '';
+    try {
+      const rec = await api('/api/professionals', {
+        method: 'POST', auth: true,
+        body: {
+          full_name: $('#pName').value.trim(),
+          specialty: $('#pSpec').value.trim(),
+          service_type: $('#pType').value,
+          area_note: $('#pArea').value.trim(),
+          contact_info: $('#pContact').value.trim(),
+          description: $('#pDesc').value.trim()
+        }
+      });
+      $('#proDlg').close();
+      toast('تمت الإضافة: ' + rec.ref_code);
+      loadStats(); loadProfessionals();
+    } catch (ex) { $('#proErr').textContent = ex.message; }
+  });
+
+  $('#youthForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#youthErr').textContent = '';
+    try {
+      const rec = await api('/api/youth-initiatives', {
+        method: 'POST', auth: true,
+        body: {
+          title: $('#yTitle').value.trim(),
+          pillar: $('#yPillar').value,
+          status: $('#yStatus').value,
+          external_link: $('#yLink').value.trim(),
+          summary: $('#ySummary').value.trim()
+        }
+      });
+      $('#youthDlg').close();
+      toast('تمت إضافة المبادرة: ' + rec.ref_code);
+      loadStats(); loadYouth();
+    } catch (ex) { $('#youthErr').textContent = ex.message; }
+  });
+
+  /* ---------- رفع صور الأرشيف ---------- */
+  function fillSelect(sel, list) { sel.replaceChildren(...list.map((v) => el('option', { value: v, text: v }))); }
+  function syncKind() {
+    const vid = $('#fKind').value === 'VID';
+    $('#grpImg').hidden = vid;
+    $('#grpVid').hidden = !vid;
+  }
+  $('#fKind').addEventListener('change', syncKind);
+
   async function shrink(file, maxDim = 2400, quality = 0.85) {
     if (!file.type.startsWith('image/') || /gif|svg/.test(file.type)) return file;
     try {
@@ -349,17 +504,13 @@
       state.uploading++;
       $('#saveBtn').disabled = true;
       try {
-        if (!file.type.startsWith('image/')) throw new Error('الملف ليس صورة. الفيديو عبر رابط يوتيوب فقط.');
+        if (!file.type.startsWith('image/')) throw new Error('الملف ليس صورة.');
         const out = await shrink(file);
         if (out.size > MAX_IMG_MB * 1048576) throw new Error('الحجم يتجاوز ' + MAX_IMG_MB + ' ميغابايت.');
         const url = await uploadImage(out, (p) => { st.textContent = 'جارٍ الرفع… ' + p + '%'; });
         state.images.push(url);
         row.classList.add('good');
-        const rm = el('button', { class: 'btn sm ghost', type: 'button', text: 'إزالة' });
-        rm.addEventListener('click', () => { state.images = state.images.filter((u) => u !== url); row.remove(); });
-        row.prepend(el('img', { alt: '', src: cld(url, 120) }));
         st.textContent = '✓ تم';
-        row.append(rm);
       } catch (ex) {
         row.classList.add('bad');
         st.textContent = '✗ ' + ex.message;
@@ -393,34 +544,21 @@
       $('#addDlg').close();
       toast('تمت الإضافة: ' + rec.ref_code);
       state.page = 1;
-      load();
-    } catch (ex) {
-      if (ex.status === 401) { state.token = ''; sessionStorage.removeItem('diwan_admin'); adminUI(); $('#addDlg').close(); toast('انتهت الجلسة، سجّل الدخول من جديد.'); }
-      else err.textContent = ex.message;
-    } finally {
-      $('#saveBtn').disabled = state.uploading > 0;
-    }
+      loadStats(); load();
+    } catch (ex) { err.textContent = ex.message; }
+    finally { $('#saveBtn').disabled = state.uploading > 0; }
   });
 
   /* ---------- البدء ---------- */
   (async function init() {
-    try {
-      state.cfg = await api('/api/config');
-    } catch {
-      $('#status').textContent = 'تعذّر تحميل الإعدادات. حدّث الصفحة.';
-      return;
-    }
+    try { state.cfg = await api('/api/config'); }
+    catch { $('#status').textContent = 'تعذّر تحميل الإعدادات. حدّث الصفحة.'; return; }
     for (const [sel, first, list] of [['#topic', 'كل الموضوعات', state.cfg.topics], ['#era', 'كل الفترات', state.cfg.eras]]) {
       $(sel).replaceChildren(el('option', { value: '', text: first }), ...list.map((v) => el('option', { value: v, text: v })));
     }
     fillSelect($('#fTopic'), state.cfg.topics);
     fillSelect($('#fEra'), state.cfg.eras);
-
-    const sp = new URLSearchParams(location.search);
-    $('#q').value = (sp.get('q') || '').slice(0, 100);
-    for (const k of ['kind', 'topic', 'era']) { const v = sp.get(k); if (v) $('#' + k).value = v; }
-    state.page = Math.max(1, parseInt(sp.get('page'), 10) || 1);
     adminUI();
-    load();
+    loadStats();
   })();
 })();
