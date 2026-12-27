@@ -3,10 +3,12 @@
 
   const $ = (s, r = document) => r.querySelector(s);
   const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+  const PASS_REGEX = /^[A-Za-z]{2}\d{4}$/;
   const MAX_IMG_MB = 10;
 
   const state = {
     tab: 'home',
+    authMode: 'signin',
     archiveKind: '',
     page: 1,
     limit: 12,
@@ -146,7 +148,7 @@
     }, 350);
   });
 
-  /* ---------- الديوان والمضافات (الإعلانات) ---------- */
+  /* ---------- الديوان والمضافات ---------- */
   async function loadAnnouncements() {
     $('#annStatus').textContent = 'جارٍ التحميل…';
     try {
@@ -308,9 +310,7 @@
       toast('تم إرسال الفكرة وإشعار الأدمن: ' + rec.ref_code);
       loadStats();
       loadYouth();
-    } catch (ex) {
-      toast(ex.message);
-    }
+    } catch (ex) { toast(ex.message); }
   });
 
   $('#volForm').addEventListener('submit', async (e) => {
@@ -327,9 +327,7 @@
       $('#volForm').reset();
       toast('تم إرسال طلب التطوع إلى الأدمن.');
       loadStats();
-    } catch (ex) {
-      toast(ex.message);
-    }
+    } catch (ex) { toast(ex.message); }
   });
 
   /* ---------- الأرشيف ---------- */
@@ -367,7 +365,7 @@
         const urls = Array.isArray(it.image_urls) ? it.image_urls : [];
         const media = isImg && urls.length
           ? el('img', { loading: 'lazy', alt: it.title, src: cld(urls[0], 600), dataset: { act: 'zoom', id: it.id }, style: 'cursor:pointer' })
-          : (!isImg && YT_ID.test(it.youtube_id || '')
+          : ((!isImg && YT_ID.test(it.youtube_id || ''))
             ? el('a', { href: 'https://www.youtube.com/watch?v=' + it.youtube_id, target: '_blank', rel: 'noopener noreferrer', text: '▶ مشاهدة على يوتيوب' })
             : null);
         return el('article', { class: 'card' },
@@ -431,7 +429,7 @@
       } else if (act === 'reserve') {
         if (!state.memberName) {
           toast('سجّل دخولك بهويتك التعريفية أولًا لحجز الجهاز.');
-          $('#memberDlg').showModal();
+          openMemberDlg('signin');
           return;
         }
         try {
@@ -446,9 +444,7 @@
           $('#reserveDlg').showModal();
           loadStats();
           loadDevices();
-        } catch (ex) {
-          toast(ex.message);
-        }
+        } catch (ex) { toast(ex.message); }
       } else if (act === 'release') {
         await api('/api/devices/' + encodeURIComponent(t.dataset.id) + '/release', { method: 'POST', auth: true }).catch(() => {});
         toast('تم فك الحجز.');
@@ -478,7 +474,26 @@
     if (c) c.closest('dialog')?.close();
   });
 
-  /* ---------- هوية الزائر ---------- */
+  /* ---------- هوية الزائر (Sign In / Sign Up) ---------- */
+  function setAuthMode(mode) {
+    state.authMode = mode === 'signup' ? 'signup' : 'signin';
+    $('#modeSigninBtn').classList.toggle('active', state.authMode === 'signin');
+    $('#modeSignupBtn').classList.toggle('active', state.authMode === 'signup');
+    $('#memberSubmitBtn').textContent = state.authMode === 'signup' ? 'إنشاء حساب' : 'دخول';
+    $('#memberHint').textContent = state.authMode === 'signup'
+      ? 'إنشاء هوية جديدة (بدون هاتف): الاسم + كلمة سر من حرفين و4 أرقام مثل sr1234.'
+      : 'تسجيل دخول بالاسم وكلمة السر (حرفين + 4 أرقام، مثل sr1234).';
+    $('#memberErr').textContent = '';
+  }
+
+  function openMemberDlg(mode = 'signin') {
+    setAuthMode(mode);
+    $('#memberDlg').showModal();
+  }
+
+  $('#modeSigninBtn').addEventListener('click', () => setAuthMode('signin'));
+  $('#modeSignupBtn').addEventListener('click', () => setAuthMode('signup'));
+
   function syncUI() {
     const isAdmin = Boolean(state.token);
     const hasMember = Boolean(state.memberName);
@@ -496,10 +511,7 @@
     switchTab(state.tab);
   }
 
-  $('#memberBtn').addEventListener('click', () => {
-    $('#memberErr').textContent = '';
-    $('#memberDlg').showModal();
-  });
+  $('#memberBtn').addEventListener('click', () => openMemberDlg('signin'));
 
   $('#memberLogoutBtn').addEventListener('click', () => {
     state.memberName = '';
@@ -510,18 +522,41 @@
 
   $('#memberForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const displayName = $('#memName').value.trim();
+    const password = $('#memPass').value.trim();
+    if (!PASS_REGEX.test(password)) {
+      $('#memberErr').textContent = 'كلمة السر يجب أن تكون حرفين و4 أرقام (مثل sr1234).';
+      return;
+    }
     $('#memberErr').textContent = '';
     try {
       const r = await api('/api/members/auth', {
         method: 'POST',
-        body: { display_name: $('#memName').value.trim(), password: $('#memPass').value.trim() }
+        body: { display_name: displayName, password, mode: state.authMode }
       });
-      state.memberName = r.display_name;
-      localStorage.setItem('diwan_member_name', r.display_name);
+      state.memberName = r.display_name || displayName;
+      localStorage.setItem('diwan_member_name', state.memberName);
       $('#memberDlg').close();
-      toast(r.mode === 'register' ? 'تم تسجيل هويتك بنجاح.' : 'أهلاً بعودتك، ' + r.display_name);
+      toast(state.authMode === 'signup' ? 'تم إنشاء الهوية بنجاح.' : 'أهلاً بك، ' + state.memberName);
       syncUI();
     } catch (ex) {
+      if (ex.status === 404) {
+        // توافق احتياطي إذا لم يُنشر مسار /api/members/auth بعد
+        const vault = loadJson('diwan_local_members_v1', {});
+        const key = displayName.toLowerCase();
+        if (state.authMode === 'signin' && vault[key] && vault[key] !== password) {
+          $('#memberErr').textContent = 'كلمة السر غير صحيحة.';
+          return;
+        }
+        vault[key] = password;
+        saveJson('diwan_local_members_v1', vault);
+        state.memberName = displayName;
+        localStorage.setItem('diwan_member_name', state.memberName);
+        $('#memberDlg').close();
+        toast('تم حفظ الهوية محليًا (بانتظار تحديث السيرفر).');
+        syncUI();
+        return;
+      }
       $('#memberErr').textContent = ex.message;
     }
   });
@@ -559,9 +594,7 @@
       toast('تم الدخول كأدمن.');
       loadStats();
       syncUI();
-    } catch (ex) {
-      $('#loginErr').textContent = ex.message;
-    }
+    } catch (ex) { $('#loginErr').textContent = ex.message; }
   });
 
   $('#notifBtn').addEventListener('click', async () => {
@@ -614,11 +647,8 @@
     try {
       state.annImgUrl = await uploadCloudinary(file);
       $('#aUpStatus').textContent = '✓ تم رفع الصورة.';
-    } catch (ex) {
-      $('#aUpStatus').textContent = '✗ ' + ex.message;
-    } finally {
-      $('#aSaveBtn').disabled = false;
-    }
+    } catch (ex) { $('#aUpStatus').textContent = '✗ ' + ex.message; }
+    finally { $('#aSaveBtn').disabled = false; }
   });
 
   $('#dImgFile').addEventListener('change', async (e) => {
@@ -629,11 +659,8 @@
     try {
       state.devImgUrl = await uploadCloudinary(file);
       $('#dUpStatus').textContent = '✓ تم رفع الصورة.';
-    } catch (ex) {
-      $('#dUpStatus').textContent = '✗ ' + ex.message;
-    } finally {
-      $('#dSaveBtn').disabled = false;
-    }
+    } catch (ex) { $('#dUpStatus').textContent = '✗ ' + ex.message; }
+    finally { $('#dSaveBtn').disabled = false; }
   });
 
   $('#fFiles').addEventListener('change', async (e) => {
@@ -649,12 +676,8 @@
         const url = await uploadCloudinary(file);
         state.images.push(url);
         row.textContent = '✓ تم رفع: ' + file.name;
-      } catch (ex) {
-        row.textContent = '✗ ' + ex.message;
-      } finally {
-        state.uploading--;
-        $('#saveBtn').disabled = state.uploading > 0;
-      }
+      } catch (ex) { row.textContent = '✗ ' + ex.message; }
+      finally { state.uploading--; $('#saveBtn').disabled = state.uploading > 0; }
     }
   });
 
@@ -687,10 +710,8 @@
       const rec = await api('/api/announcements', {
         method: 'POST', auth: true,
         body: {
-          title: $('#aTitle').value.trim(),
-          event_date: $('#aDate').value.trim(),
-          body: $('#aBody').value.trim(),
-          image_url: state.annImgUrl
+          title: $('#aTitle').value.trim(), event_date: $('#aDate').value.trim(),
+          body: $('#aBody').value.trim(), image_url: state.annImgUrl
         }
       });
       $('#annDlg').close();
@@ -708,11 +729,10 @@
       title: $('#fTitle').value.trim(), item_date: $('#fDate').value.trim(),
       description: $('#fDesc').value.trim()
     };
-    if (kind === 'IMG') {
-      if (!state.images.length) { $('#addErr').textContent = 'ارفع صورة واحدة على الأقل.'; return; }
-      body.image_urls = state.images;
-    } else {
+    if (kind === 'VID') {
       body.youtube_url = $('#fYt').value.trim();
+    } else if (state.images.length) {
+      body.image_urls = state.images;
     }
     try {
       const rec = await api('/api/archive', { method: 'POST', body, auth: true });
@@ -729,12 +749,9 @@
       const rec = await api('/api/devices', {
         method: 'POST', auth: true,
         body: {
-          device_name: $('#dName').value.trim(),
-          category: $('#dCat').value.trim(),
-          availability: $('#dAvail').value,
-          contact_info: $('#dContact').value.trim(),
-          location_note: $('#dLoc').value.trim(),
-          notes: $('#dNotes').value.trim(),
+          device_name: $('#dName').value.trim(), category: $('#dCat').value.trim(),
+          availability: $('#dAvail').value, contact_info: $('#dContact').value.trim(),
+          location_note: $('#dLoc').value.trim(), notes: $('#dNotes').value.trim(),
           image_url: state.devImgUrl
         }
       });
@@ -751,12 +768,9 @@
       const rec = await api('/api/professionals', {
         method: 'POST', auth: true,
         body: {
-          full_name: $('#pName').value.trim(),
-          specialty: $('#pSpec').value.trim(),
-          service_type: $('#pType').value,
-          area_note: $('#pArea').value.trim(),
-          contact_info: $('#pContact').value.trim(),
-          description: $('#pDesc').value.trim()
+          full_name: $('#pName').value.trim(), specialty: $('#pSpec').value.trim(),
+          service_type: $('#pType').value, area_note: $('#pArea').value.trim(),
+          contact_info: $('#pContact').value.trim(), description: $('#pDesc').value.trim()
         }
       });
       $('#proDlg').close();
