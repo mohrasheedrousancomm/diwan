@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=6">
+  <link rel="stylesheet" href="/style.css?v=7">
 </head>
 <body>
   <header class="hero">
@@ -47,7 +47,6 @@
       <button id="memberLogoutBtn" class="btn-outline" type="button" hidden>خروج الزائر</button>
     </div>
 
-    <!-- 1. الواجهة الرئيسية -->
     <section id="pane-home" class="pane">
       <div class="pulse-card">
         <h2>نبض المنصة اليوم</h2>
@@ -78,7 +77,6 @@
       </div>
     </section>
 
-    <!-- 2. الديوان والمضافات -->
     <section id="pane-diwan" class="pane" hidden>
       <div class="section-head">
         <div class="pill-stack">
@@ -90,7 +88,6 @@
       <div id="annGrid" class="cards-grid"></div>
     </section>
 
-    <!-- 3. بنك الأجهزة الطبية -->
     <section id="pane-devices" class="pane" hidden>
       <div class="section-cta">
         <button id="openDevBtn" class="btn-bronze" type="button" hidden>+ إضافة جهاز طبي</button>
@@ -118,7 +115,6 @@
       <div id="devGrid" class="cards-grid"></div>
     </section>
 
-    <!-- 4. المهنيون والمشاريع البيتية -->
     <section id="pane-professionals" class="pane" hidden>
       <div class="section-head">
         <p class="muted">مهن وحرف ومشاريع الطبخ المنزلي والولائم والمونة.</p>
@@ -138,7 +134,6 @@
       <div id="proGrid" class="cards-grid"></div>
     </section>
 
-    <!-- 5. تجمع شباب سما الروسان -->
     <section id="pane-youth" class="pane" hidden>
       <div class="soft-card">
         <h2>🌱 تجمع شباب سما الروسان</h2>
@@ -184,7 +179,6 @@
       </form>
     </section>
 
-    <!-- 6. الأرشيف والمكتبة -->
     <section id="pane-archive" class="pane" hidden>
       <div class="pill-wrap" id="kindPills">
         <button class="pill-btn active" type="button" data-kind="">فهرس الكل</button>
@@ -208,7 +202,6 @@
     </section>
   </main>
 
-  <!-- نافذة هوية الزائر (Sign In / Sign Up) -->
   <dialog id="memberDlg" class="dlg">
     <form id="memberForm" method="dialog" class="stack">
       <h3>هوية الزائر التعريفية</h3>
@@ -216,11 +209,11 @@
         <button id="modeSigninBtn" class="pill-btn active" type="button" data-auth-mode="signin">تسجيل دخول (Sign In)</button>
         <button id="modeSignupBtn" class="pill-btn" type="button" data-auth-mode="signup">حساب جديد (Sign Up)</button>
       </div>
-      <p id="memberHint" class="muted">بدون رقم هاتف: أدخل اسمك وكلمة السر (حرفين + 4 أرقام، مثل sr1234).</p>
+      <p id="memberHint" class="muted">بدون رقم هاتف: أدخل اسمك وكلمة السر (3 أحرف + 3 أرقام، مثل abc123).</p>
       <label for="memName">الاسم الكامل أو التعريفي</label>
       <input id="memName" required minlength="2" placeholder="مثال: أحمد الروسان">
-      <label for="memPass">كلمة السر (حرفين + 4 أرقام)</label>
-      <input id="memPass" dir="ltr" required pattern="[A-Za-z]{2}[0-9]{4}" maxlength="6" placeholder="sr1234">
+      <label for="memPass">كلمة السر (3 أحرف + 3 أرقام)</label>
+      <input id="memPass" dir="ltr" required pattern="[A-Za-z]{3}[0-9]{3}" maxlength="6" placeholder="abc123">
       <p id="memberErr" class="err"></p>
       <div class="row">
         <button id="memberSubmitBtn" class="btn-bronze" type="submit">دخول</button>
@@ -229,12 +222,11 @@
     </form>
   </dialog>
 
-  <!-- نافذة دخول الأدمن -->
   <dialog id="loginDlg" class="dlg">
     <form id="loginForm" method="dialog" class="stack">
       <h3>دخول الأدمن</h3>
       <label for="adminUserInput">اسم مستخدم الأدمن</label>
-      <input id="adminUserInput" dir="ltr" required placeholder="mohrasheed$">
+      <input id="adminUserInput" dir="ltr" required placeholder="admin">
       <label for="tokenInput">كلمة سر الأدمن (ADMIN_TOKEN)</label>
       <input id="tokenInput" type="password" dir="ltr" required>
       <p id="loginErr" class="err"></p>
@@ -245,7 +237,6 @@
     </form>
   </dialog>
 
-  <!-- نافذة صندوق الطلبات والإشعارات للأدمن -->
   <dialog id="notifDlg" class="dlg wide">
     <div class="stack">
       <div class="row between">
@@ -259,7 +250,6 @@
     </div>
   </dialog>
 
-  <!-- نافذة إضافة إعلان/منشور -->
   <dialog id="annDlg" class="dlg wide">
     <form id="annForm" method="dialog" class="stack">
       <h3>إضافة منشور أو إعلان في الديوان</h3>
@@ -280,7 +270,6 @@
     </form>
   </dialog>
 
-  <!-- نافذة تأكيد الحجز عبر واتساب -->
   <dialog id="reserveDlg" class="dlg">
     <div class="stack">
       <h3>تم تسجيل الحجز المبدئي ✓</h3>
@@ -292,7 +281,6 @@
     </div>
   </dialog>
 
-  <!-- نوافذ الإضافة للأرشيف والأجهزة والمهنيين -->
   <dialog id="addDlg" class="dlg wide">
     <form id="addForm" method="dialog" class="stack">
       <h3>إضافة سجل إلى الأرشيف</h3>
@@ -378,6 +366,6 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="/app.js?v=6" defer></script>
+  <script src="/app.js?v=7" defer></script>
 </body>
 </html>
