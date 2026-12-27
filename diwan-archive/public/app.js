@@ -1,371 +1,743 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ديوان العشيرة الرقمي — سما الروسان</title>
-  <meta name="description" content="منصة التواصل، الحوكمة، التكافل المجتمعي، والخدمات — ديوان العشيرة الرقمي سما الروسان.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=7">
-</head>
-<body>
-  <header class="hero">
-    <div class="wrap">
-      <div class="hero-top">
-        <div>
-          <h1>ديوان العشيرة الرقمي — سما الروسان</h1>
-          <p class="hero-sub">منصة التواصل، الحوكمة، التكافل المجتمعي، والخدمات — <span id="memberMode">وضع الزائر</span></p>
-        </div>
-        <div class="emblem" aria-hidden="true">🏛️</div>
-      </div>
+(() => {
+  'use strict';
 
-      <div class="search-bar">
-        <input id="globalSearch" type="search" placeholder="ابحث بالرقم المرجعي، الأجهزة الطبية، المهنيين…" aria-label="بحث شامل">
-        <button id="memberBtn" class="btn-outline" type="button" title="هوية الزائر">👤 دخول / تسجيل</button>
-        <button id="notifBtn" class="icon-btn" type="button" title="صندوق الطلبات والإشعارات" hidden>🔔 <span id="notifBadge">0</span></button>
-        <button id="adminBtn" class="icon-btn" type="button" title="دخول الأدمن">⋮</button>
-      </div>
+  const $ = (s, r = document) => r.querySelector(s);
+  const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+  const MAX_IMG_MB = 10;
 
-      <nav class="nav-tabs" aria-label="أقسام المنصة">
-        <button class="nav-tab active" type="button" data-tab="home">🏠 الواجهة الرئيسية</button>
-        <button class="nav-tab" type="button" data-tab="diwan">🏛️ الديوان والمضافات</button>
-        <button class="nav-tab" type="button" data-tab="devices">🩺 بنك الأجهزة الطبية</button>
-        <button class="nav-tab" type="button" data-tab="professionals">🛠️ المهنيون والمشاريع البيتية</button>
-        <button class="nav-tab" type="button" data-tab="youth">🌱 تجمع شباب سما الروسان</button>
-        <button class="nav-tab" type="button" data-tab="archive">📚 الأرشيف والمكتبة</button>
-      </nav>
-    </div>
-  </header>
+  const isTriOrQuadName = (name) => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length >= 3 && parts.length <= 5;
+  };
 
-  <main class="wrap main-pad">
-    <div class="top-utility">
-      <button id="addBtn" class="btn-bronze" type="button" hidden>+ إضافة</button>
-      <button id="logoutBtn" class="btn-outline" type="button" hidden>خروج الأدمن</button>
-      <button id="memberLogoutBtn" class="btn-outline" type="button" hidden>خروج الزائر</button>
-    </div>
+  const state = {
+    tab: 'home',
+    archiveKind: '',
+    page: 1,
+    limit: 12,
+    cfg: null,
+    items: [],
+    data: null,
+    token: sessionStorage.getItem('diwan_admin') || '',
+    adminUser: sessionStorage.getItem('diwan_admin_user') || '',
+    memberName: localStorage.getItem('diwan_member_name') || '',
+    images: [],
+    devImgUrl: '',
+    annImgUrl: '',
+    uploading: 0,
+    endorsements: loadJson('diwan_endorse_v1', {})
+  };
 
-    <section id="pane-home" class="pane">
-      <div class="pulse-card">
-        <h2>نبض المنصة اليوم</h2>
-        <div class="pulse-list">
-          <div class="pulse-row">
-            <span>أجهزة طبية متاحة للتبرع/الإعارة</span>
-            <strong id="stDevices">0</strong>
-          </div>
-          <div class="pulse-row">
-            <span>المهنيون والمشاريع البيتية المسجلة</span>
-            <strong id="stPros">0</strong>
-          </div>
-          <div class="pulse-row">
-            <span>المناسبات والإعلانات المنشورة</span>
-            <strong id="stAnn">0</strong>
-          </div>
-          <div class="pulse-row">
-            <span>مواد الأرشيف والمكتبة المفهرسة</span>
-            <strong id="stArchive">0</strong>
-          </div>
-        </div>
-      </div>
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch { return fallback; }
+  }
 
-      <div class="info-card">
-        <div class="info-title">🩺 التكافل الصحي</div>
-        <div id="homeDevCount" class="big-num">0</div>
-        <p class="muted">جهاز طبي متاح للحجز المباشر (تأكيد عبر واتساب خلال 24 ساعة)</p>
-      </div>
-    </section>
+  function saveJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* تجاهل */ }
+  }
 
-    <section id="pane-diwan" class="pane" hidden>
-      <div class="section-head">
-        <div class="pill-stack">
-          <button class="pill-btn active" type="button" data-diwan="events">📅 المناسبات والإعلانات</button>
-        </div>
-        <button id="openAnnBtn" class="btn-bronze" type="button" hidden>+ إضافة منشور أو إعلان</button>
-      </div>
-      <p id="annStatus" class="status-msg"></p>
-      <div id="annGrid" class="cards-grid"></div>
-    </section>
+  function el(tag, props = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k === 'dataset') Object.assign(n.dataset, v);
+      else n.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const c of kids.flat()) {
+      if (c === null || c === undefined || c === false) continue;
+      n.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return n;
+  }
 
-    <section id="pane-devices" class="pane" hidden>
-      <div class="section-cta">
-        <button id="openDevBtn" class="btn-bronze" type="button" hidden>+ إضافة جهاز طبي</button>
-      </div>
-      <div class="form-card stack">
-        <label for="devQ">بحث باسم الجهاز</label>
-        <input id="devQ" type="search" placeholder="مثال: كرسي متحرك، سرير، أكسجين…">
-        <label for="devCat">نوع الجهاز</label>
-        <select id="devCat">
-          <option value="">جميع الأجهزة</option>
-          <option value="تنفس وأكسجين">تنفس وأكسجين</option>
-          <option value="حركة وتنقل">حركة وتنقل</option>
-          <option value="قياس ومتابعة">قياس ومتابعة</option>
-          <option value="عناية منزلية">عناية منزلية</option>
-        </select>
-        <label for="devAvail">الحالة</label>
-        <select id="devAvail" class="accent-ring">
-          <option value="">الكل</option>
-          <option value="available">متاح</option>
-          <option value="reserved">محجوز</option>
-          <option value="loaned">مُعار</option>
-        </select>
-      </div>
-      <p id="devStatus" class="status-msg"></p>
-      <div id="devGrid" class="cards-grid"></div>
-    </section>
+  async function api(path, { method = 'GET', body, auth = false } = {}) {
+    const headers = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    if (auth && state.token) headers.Authorization = 'Bearer ' + state.token;
+    const res = await fetch(path, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || 'حدث خطأ غير متوقع.');
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
 
-    <section id="pane-professionals" class="pane" hidden>
-      <div class="section-head">
-        <p class="muted">مهن وحرف ومشاريع الطبخ المنزلي والولائم والمونة.</p>
-        <button id="openProBtn" class="btn-bronze" type="button" hidden>+ أضف مهنيًا أو مشروعًا بيتيًا</button>
-      </div>
-      <div class="form-card stack">
-        <label for="proQ">بحث بالاسم أو الخدمة</label>
-        <input id="proQ" type="search" placeholder="ابحث بالاسم أو نوع الخدمة…">
-        <label for="proType">التصنيف</label>
-        <select id="proType">
-          <option value="">جميع التصنيفات</option>
-          <option value="professional">مهني / حرفي</option>
-          <option value="home_business">مشروع بيتي</option>
-        </select>
-      </div>
-      <p id="proStatus" class="status-msg"></p>
-      <div id="proGrid" class="cards-grid"></div>
-    </section>
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
+  }
 
-    <section id="pane-youth" class="pane" hidden>
-      <div class="soft-card">
-        <h2>🌱 تجمع شباب سما الروسان</h2>
-        <p class="muted">مبادرات تطوعية، خدمة عامة، تعليم، بيئة، ودعم طاقات شباب البلدة.</p>
-        <div class="counter-box">
-          <span>عداد مبادرات التجمع</span>
-          <strong id="stYouth">0</strong>
-        </div>
-      </div>
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); } catch { /* تجاهل */ }
+    toast('تم نسخ المرجع: ' + text);
+  }
 
-      <h3 class="sub-heading">💡 أفكار ومبادرات التجمع (تصويت وتأييد)</h3>
-      <form id="ideaForm" class="form-card stack">
-        <h4>اقترح فكرة أو مبادرة جديدة</h4>
-        <label for="yTitle">عنوان الفكرة أو المبادرة</label>
-        <input id="yTitle" maxlength="180" required placeholder="عنوان الفكرة أو المبادرة…">
-        <label for="yPillar">المحور</label>
-        <select id="yPillar">
-          <option value="heritage_pitch">مبادرة التراث</option>
-          <option value="student_fund">صندوق الطلبة</option>
-          <option value="tree_planting">التشجير</option>
-          <option value="survey">مسح واستبيان</option>
-        </select>
-        <label for="ySummary">وصف مختصر للفكرة</label>
-        <textarea id="ySummary" rows="3" placeholder="اشرح الفكرة وكيف تفيد التجمع أو البلدة…"></textarea>
-        <button class="btn-bronze" type="submit">اقترح فكرة</button>
-      </form>
-      <div id="youthGrid" class="cards-grid"></div>
+  function cld(url, w) {
+    if (!/^https:\/\/res\.cloudinary\.com\//.test(url || '') || !url.includes('/image/upload/')) return url;
+    return url.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_' + w + '/');
+  }
 
-      <form id="volForm" class="form-card stack">
-        <h4>🙋 انضم كمتطوع في التجمع</h4>
-        <label for="volName">الاسم الكامل</label>
-        <input id="volName" placeholder="اكتب اسمك" required>
-        <label for="volField">المجال المفضل</label>
-        <select id="volField">
-          <option value="التطوع والخدمة الميدانية">التطوع والخدمة الميدانية</option>
-          <option value="التنظيم والإعلام">التنظيم والإعلام</option>
-          <option value="التشجير والبيئة">التشجير والبيئة</option>
-          <option value="المبادرات التعليمية">المبادرات التعليمية</option>
-        </select>
-        <label for="volSkills">ملاحظات أو مهارات</label>
-        <textarea id="volSkills" rows="2" placeholder="شاركنا مهاراتك أو اهتماماتك…"></textarea>
-        <button class="btn-outline" type="submit">إرسال طلب التطوع</button>
-      </form>
-    </section>
+  const fmtDate = (iso) => {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
+  };
 
-    <section id="pane-archive" class="pane" hidden>
-      <div class="pill-wrap" id="kindPills">
-        <button class="pill-btn active" type="button" data-kind="">فهرس الكل</button>
-        <button class="pill-btn" type="button" data-kind="IMG">📷 أرشيف مصوّر</button>
-        <button class="pill-btn" type="button" data-kind="TV">📺 أرشيف متلفز</button>
-        <button class="pill-btn" type="button" data-kind="VID">🎬 فيديوهات</button>
-        <button class="pill-btn" type="button" data-kind="AUD">🎙️ أرشيف مسموع</button>
-        <button class="pill-btn" type="button" data-kind="DOC">📄 أرشيف مكتوب</button>
-      </div>
-      <div class="form-card stack">
-        <label for="q">بحث في الفهرس (عنوان / رقم مرجعي / وصف)</label>
-        <input id="q" type="search" placeholder="مثال: SR-IMG-001 أو كلمة مفتاحية…">
-        <label for="topic">فهرس الموضوع</label>
-        <select id="topic"><option value="">جميع الموضوعات</option></select>
-        <label for="era">فهرس الفترة الزمنية</label>
-        <select id="era"><option value="">جميع الفترات</option></select>
-      </div>
-      <p id="status" class="status-msg"></p>
-      <div id="grid" class="cards-grid"></div>
-      <nav id="pager" class="pager"></nav>
-    </section>
-  </main>
+  async function loadStats() {
+    try {
+      const s = await api('/api/stats');
+      $('#stArchive').textContent = s.archive ?? 0;
+      $('#stDevices').textContent = s.availableDevices ?? 0;
+      $('#homeDevCount').textContent = s.availableDevices ?? 0;
+      $('#stPros').textContent = s.professionals ?? 0;
+      $('#stAnn').textContent = s.announcements ?? 0;
+      $('#stYouth').textContent = s.youthInitiatives ?? 0;
+      $('#notifBadge').textContent = s.unreadNotifications ?? 0;
+    } catch { /* تجاهل */ }
+  }
 
-  <dialog id="memberDlg" class="dlg">
-    <form id="memberForm" method="dialog" class="stack">
-      <h3>هوية الزائر التعريفية</h3>
-      <div class="row">
-        <button id="modeSigninBtn" class="pill-btn active" type="button" data-auth-mode="signin">تسجيل دخول (Sign In)</button>
-        <button id="modeSignupBtn" class="pill-btn" type="button" data-auth-mode="signup">حساب جديد (Sign Up)</button>
-      </div>
-      <p id="memberHint" class="muted">بدون رقم هاتف: أدخل اسمك وكلمة السر (3 أحرف + 3 أرقام، مثل abc123).</p>
-      <label for="memName">الاسم الكامل أو التعريفي</label>
-      <input id="memName" required minlength="2" placeholder="مثال: أحمد الروسان">
-      <label for="memPass">كلمة السر (3 أحرف + 3 أرقام)</label>
-      <input id="memPass" dir="ltr" required pattern="[A-Za-z]{3}[0-9]{3}" maxlength="6" placeholder="abc123">
-      <p id="memberErr" class="err"></p>
-      <div class="row">
-        <button id="memberSubmitBtn" class="btn-bronze" type="submit">دخول</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
+  const PANES = ['home', 'diwan', 'devices', 'professionals', 'youth', 'archive'];
 
-  <dialog id="loginDlg" class="dlg">
-    <form id="loginForm" method="dialog" class="stack">
-      <h3>دخول الأدمن</h3>
-      <label for="adminUserInput">اسم مستخدم الأدمن</label>
-      <input id="adminUserInput" dir="ltr" required placeholder="admin">
-      <label for="tokenInput">كلمة سر الأدمن (ADMIN_TOKEN)</label>
-      <input id="tokenInput" type="password" dir="ltr" required>
-      <p id="loginErr" class="err"></p>
-      <div class="row">
-        <button class="btn-bronze" type="submit">دخول</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
+  function switchTab(tab) {
+    state.tab = PANES.includes(tab) ? tab : 'home';
+    for (const p of PANES) $('#pane-' + p).hidden = p !== state.tab;
+    document.querySelectorAll('.nav-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === state.tab);
+    });
 
-  <dialog id="notifDlg" class="dlg wide">
-    <div class="stack">
-      <div class="row between">
-        <h3>صندوق الطلبات والإشعارات</h3>
-        <button id="markReadBtn" class="btn-outline" type="button">تحديد الكل كمقروء</button>
-      </div>
-      <div id="notifList" class="stack"></div>
-      <div class="row">
-        <button class="btn-outline" type="button" data-close>إغلاق</button>
-      </div>
-    </div>
-  </dialog>
+    const canAddHere = ['archive', 'devices', 'professionals', 'diwan'].includes(state.tab);
+    $('#addBtn').hidden = !(state.token && canAddHere);
 
-  <dialog id="annDlg" class="dlg wide">
-    <form id="annForm" method="dialog" class="stack">
-      <h3>إضافة منشور أو إعلان في الديوان</h3>
-      <label for="aTitle">العنوان</label>
-      <input id="aTitle" required>
-      <label for="aDate">التاريخ / المناسبة (اختياري)</label>
-      <input id="aDate" placeholder="مثال: الجمعة 5:00 مساءً">
-      <label for="aBody">نص الإعلان أو المنشور</label>
-      <textarea id="aBody" rows="4" required></textarea>
-      <label for="aImgFile">صورة اختيارية (تُرفع إلى Cloudinary)</label>
-      <input id="aImgFile" type="file" accept="image/*">
-      <div id="aUpStatus" class="muted"></div>
-      <p id="annErr" class="err"></p>
-      <div class="row">
-        <button id="aSaveBtn" class="btn-bronze" type="submit">نشر</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
+    if (state.tab === 'archive') { $('#addBtn').textContent = '+ إضافة سجل'; loadArchive(); }
+    else if (state.tab === 'devices') { $('#addBtn').textContent = '+ إضافة جهاز طبي'; loadDevices(); }
+    else if (state.tab === 'professionals') { $('#addBtn').textContent = '+ إضافة مهني/مشروع'; loadProfessionals(); }
+    else if (state.tab === 'diwan') { $('#addBtn').textContent = '+ إضافة إعلان'; loadAnnouncements(); }
+    else if (state.tab === 'youth') { loadYouth(); }
+    else { loadStats(); }
+  }
 
-  <dialog id="reserveDlg" class="dlg">
-    <div class="stack">
-      <h3>تم تسجيل الحجز المبدئي ✓</h3>
-      <p id="reserveMsg" class="muted"></p>
-      <a id="waConfirmLink" class="btn-bronze" target="_blank" rel="noopener noreferrer" style="text-align:center;text-decoration:none;">
-        إرسال رسالة التأكيد عبر واتساب الآن
-      </a>
-      <button class="btn-outline" type="button" data-close>إغلاق</button>
-    </div>
-  </dialog>
+  document.querySelector('.nav-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (b) switchTab(b.dataset.tab);
+  });
 
-  <dialog id="addDlg" class="dlg wide">
-    <form id="addForm" method="dialog" class="stack">
-      <h3>إضافة سجل إلى الأرشيف</h3>
-      <div class="two">
-        <div><label for="fKind">النوع</label>
-          <select id="fKind">
-            <option value="IMG">📷 صور (SR-IMG)</option>
-            <option value="TV">📺 متلفز (SR-TV)</option>
-            <option value="VID">🎥 فيديو يوتيوب (SR-VID)</option>
-            <option value="AUD">🎙️ مسموع (SR-AUD)</option>
-            <option value="DOC">📄 مكتوب (SR-DOC)</option>
-          </select></div>
-        <div><label for="fDate">التاريخ</label><input id="fDate" placeholder="مثال: 1985"></div>
-      </div>
-      <div class="two">
-        <div><label for="fTopic">الموضوع</label><select id="fTopic"></select></div>
-        <div><label for="fEra">الفترة</label><select id="fEra"></select></div>
-      </div>
-      <label for="fTitle">العنوان</label><input id="fTitle" required>
-      <label for="fDesc">الوصف</label><textarea id="fDesc" rows="3"></textarea>
-      <div id="grpImg" class="stack">
-        <label for="fFiles">صور — تُرفع إلى Cloudinary</label>
-        <input id="fFiles" type="file" accept="image/*" multiple>
-        <div id="upList"></div>
-      </div>
-      <div id="grpVid" class="stack" hidden>
-        <label for="fYt">رابط يوتيوب</label><input id="fYt" type="url" dir="ltr">
-      </div>
-      <p id="addErr" class="err"></p>
-      <div class="row">
-        <button id="saveBtn" class="btn-bronze" type="submit">حفظ</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
+  let searchTimer;
+  $('#globalSearch').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const q = $('#globalSearch').value.trim();
+      if (!q) return;
+      if (state.tab === 'devices') { $('#devQ').value = q; loadDevices(); }
+      else if (state.tab === 'professionals') { $('#proQ').value = q; loadProfessionals(); }
+      else { $('#q').value = q; state.page = 1; switchTab('archive'); }
+    }, 350);
+  });
 
-  <dialog id="devDlg" class="dlg wide">
-    <form id="devForm" method="dialog" class="stack">
-      <h3>إضافة جهاز طبي</h3>
-      <label for="dName">اسم الجهاز</label><input id="dName" required>
-      <div class="two">
-        <div><label for="dCat">التصنيف</label><input id="dCat" placeholder="حركة وتنقل، تنفس…"></div>
-        <div><label for="dAvail">التوفر</label>
-          <select id="dAvail"><option value="available">متاح</option><option value="reserved">محجوز</option><option value="loaned">مُعار</option></select></div>
-      </div>
-      <label for="dContact">التواصل</label><input id="dContact">
-      <label for="dLoc">موقع الاستلام</label><input id="dLoc">
-      <label for="dNotes">ملاحظات</label><textarea id="dNotes" rows="2"></textarea>
-      <label for="dImgFile">صورة الجهاز (اختياري)</label>
-      <input id="dImgFile" type="file" accept="image/*">
-      <div id="dUpStatus" class="muted"></div>
-      <p id="devErr" class="err"></p>
-      <div class="row">
-        <button id="dSaveBtn" class="btn-bronze" type="submit">حفظ</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
+  async function loadAnnouncements() {
+    $('#annStatus').textContent = 'جارٍ التحميل…';
+    try {
+      const { items = [] } = await api('/api/announcements');
+      $('#annStatus').textContent = items.length ? items.length + ' منشور/إعلان' : 'لا توجد مناسبات أو إعلانات حاليًا.';
+      $('#annGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+        it.image_url ? el('img', { src: cld(it.image_url, 600), alt: it.title, loading: 'lazy' }) : null,
+        el('div', { class: 'row between' },
+          el('span', { class: 'badge', text: it.event_date || 'إعلان' }),
+          el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+        el('h3', { text: it.title }),
+        el('p', { text: it.body }),
+        el('div', { class: 'muted', text: 'النشر: ' + fmtDate(it.created_at) }),
+        state.token ? el('button', {
+          class: 'btn-outline', type: 'button',
+          dataset: { act: 'del', type: 'announcements', id: it.id, ref: it.ref_code },
+          text: 'حذف'
+        }) : null
+      )));
+    } catch (e) { $('#annStatus').textContent = e.message; }
+  }
 
-  <dialog id="proDlg" class="dlg wide">
-    <form id="proForm" method="dialog" class="stack">
-      <h3>إضافة مهني أو مشروع بيتي</h3>
-      <label for="pName">الاسم</label><input id="pName" required>
-      <div class="two">
-        <div><label for="pSpec">التخصص</label><input id="pSpec" required></div>
-        <div><label for="pType">النوع</label>
-          <select id="pType"><option value="professional">مهني / حرفي</option><option value="home_business">مشروع بيتي</option></select></div>
-      </div>
-      <label for="pArea">المنطقة</label><input id="pArea">
-      <label for="pContact">التواصل</label><input id="pContact">
-      <label for="pDesc">الوصف</label><textarea id="pDesc" rows="2"></textarea>
-      <p id="proErr" class="err"></p>
-      <div class="row">
-        <button class="btn-bronze" type="submit">حفظ</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
+  async function loadDevices() {
+    const qs = new URLSearchParams();
+    const q = $('#devQ').value.trim();
+    const cat = $('#devCat').value;
+    const av = $('#devAvail').value;
+    if (q) qs.set('q', q);
+    if (av) qs.set('availability', av);
+    $('#devStatus').textContent = 'جارٍ التحميل…';
+    try {
+      const { items = [] } = await api('/api/devices?' + qs);
+      const filtered = cat ? items.filter((it) => (it.category || '').includes(cat)) : items;
+      $('#devStatus').textContent = filtered.length ? filtered.length + ' جهاز' : 'لا توجد أجهزة طبية مطابقة.';
+      $('#devGrid').replaceChildren(...filtered.map((it) => {
+        const availText = it.availability === 'available' ? 'متاح' : it.availability === 'reserved' ? 'محجوز (مهلة 24 ساعة)' : 'مُعار';
+        return el('article', { class: 'card' },
+          it.image_url ? el('img', { src: cld(it.image_url, 600), alt: it.device_name, loading: 'lazy' }) : null,
+          el('div', { class: 'row between' },
+            el('span', { class: 'badge', text: availText }),
+            el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+          el('h3', { text: it.device_name }),
+          el('div', { class: 'muted', text: [it.category, it.location_note].filter(Boolean).join(' • ') }),
+          it.notes ? el('p', { text: it.notes }) : null,
+          it.reserved_by ? el('div', { class: 'muted', text: 'محجوز باسم: ' + it.reserved_by }) : null,
+          it.contact_info ? el('div', { class: 'muted', text: 'التواصل: ' + it.contact_info }) : null,
+          el('div', { class: 'row' },
+            it.availability === 'available' ? el('button', {
+              class: 'btn-bronze', type: 'button',
+              dataset: { act: 'reserve', id: it.id, name: it.device_name, ref: it.ref_code },
+              text: 'حجز الجهاز'
+            }) : null,
+            (state.token && it.availability !== 'available') ? el('button', {
+              class: 'btn-outline', type: 'button',
+              dataset: { act: 'release', id: it.id, ref: it.ref_code },
+              text: 'فك الحجز'
+            }) : null,
+            state.token ? el('button', {
+              class: 'btn-outline', type: 'button',
+              dataset: { act: 'del', type: 'devices', id: it.id, ref: it.ref_code },
+              text: 'حذف'
+            }) : null
+          )
+        );
+      }));
+    } catch (e) { $('#devStatus').textContent = e.message; }
+  }
 
-  <dialog id="lbDlg" class="dlg lb">
-    <button class="btn-outline" type="button" data-close>✕ إغلاق</button>
-    <img id="lbImg" alt="">
-  </dialog>
+  for (const id of ['#devQ', '#devCat', '#devAvail']) {
+    $(id).addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadDevices, 200); });
+    $(id).addEventListener('change', loadDevices);
+  }
 
-  <div id="toast" class="toast" hidden></div>
-  <script src="/app.js?v=7" defer></script>
-</body>
-</html>
+  async function loadProfessionals() {
+    const qs = new URLSearchParams();
+    const q = $('#proQ').value.trim();
+    const t = $('#proType').value;
+    if (q) qs.set('q', q);
+    if (t) qs.set('service_type', t);
+    $('#proStatus').textContent = 'جارٍ التحميل…';
+    try {
+      const { items = [] } = await api('/api/professionals?' + qs);
+      $('#proStatus').textContent = items.length ? items.length + ' سجل' : 'لا توجد نتائج مطابقة.';
+      $('#proGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+        el('div', { class: 'row between' },
+          el('span', { class: 'badge', text: it.service_type === 'home_business' ? 'مشروع بيتي' : 'مهني' }),
+          el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+        el('h3', { text: it.full_name }),
+        el('div', { class: 'muted', text: [it.specialty, it.area_note].filter(Boolean).join(' • ') }),
+        it.description ? el('p', { text: it.description }) : null,
+        it.contact_info ? el('div', { class: 'muted', text: 'التواصل: ' + it.contact_info }) : null,
+        state.token ? el('button', {
+          class: 'btn-outline', type: 'button',
+          dataset: { act: 'del', type: 'professionals', id: it.id, ref: it.ref_code },
+          text: 'حذف'
+        }) : null
+      )));
+    } catch (e) { $('#proStatus').textContent = e.message; }
+  }
+
+  for (const id of ['#proQ', '#proType']) {
+    $(id).addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadProfessionals, 200); });
+    $(id).addEventListener('change', loadProfessionals);
+  }
+
+  async function loadYouth() {
+    try {
+      const { items = [] } = await api('/api/youth-initiatives');
+      $('#stYouth').textContent = items.length;
+      $('#youthGrid').replaceChildren(...items.map((it) => {
+        const key = String(it.id);
+        const endorsed = Boolean(state.endorsements[key]);
+        return el('article', { class: 'card' },
+          el('div', { class: 'row between' },
+            el('span', { class: 'badge', text: it.pillar || 'مبادرة' }),
+            el('span', { class: 'badge', text: 'تأييد: ' + (it.votes || 0) })),
+          el('h3', { text: it.title }),
+          it.summary ? el('p', { text: it.summary }) : null,
+          el('div', { class: 'row' },
+            el('button', {
+              class: endorsed ? 'btn-bronze' : 'btn-outline',
+              type: 'button',
+              dataset: { act: 'endorse', id: it.id },
+              text: endorsed ? '✓ مؤيّد (إلغاء)' : '👍 تأييد'
+            }),
+            state.token ? el('button', {
+              class: 'btn-outline', type: 'button',
+              dataset: { act: 'del', type: 'youth-initiatives', id: it.id, ref: it.ref_code },
+              text: 'حذف'
+            }) : null
+          )
+        );
+      }));
+    } catch { /* تجاهل */ }
+  }
+
+  $('#ideaForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const rec = await api('/api/youth-initiatives', {
+        method: 'POST',
+        body: {
+          title: $('#yTitle').value.trim(),
+          pillar: $('#yPillar').value,
+          summary: $('#ySummary').value.trim(),
+          member_name: state.memberName || 'زائر'
+        }
+      });
+      $('#ideaForm').reset();
+      toast('تم إرسال الفكرة وإشعار الأدمن: ' + rec.ref_code);
+      loadStats();
+      loadYouth();
+    } catch (ex) { toast(ex.message); }
+  });
+
+  $('#volForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fullName = $('#volName').value.trim().replace(/\s+/g, ' ');
+    if (!isTriOrQuadName(fullName)) {
+      toast('يرجى إدخال الاسم الثلاثي أو الرباعي.');
+      return;
+    }
+    try {
+      await api('/api/volunteers', {
+        method: 'POST',
+        body: {
+          full_name: fullName,
+          field: $('#volField').value,
+          skills: $('#volSkills').value.trim()
+        }
+      });
+      $('#volForm').reset();
+      toast('تم إرسال طلب التطوع إلى الأدمن.');
+      loadStats();
+    } catch (ex) { toast(ex.message); }
+  });
+
+  $('#kindPills').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]');
+    if (!b) return;
+    state.archiveKind = b.dataset.kind;
+    state.page = 1;
+    document.querySelectorAll('#kindPills .pill-btn').forEach((x) => {
+      x.classList.toggle('active', x.dataset.kind === state.archiveKind);
+    });
+    loadArchive();
+  });
+
+  let reqId = 0;
+  async function loadArchive() {
+    const id = ++reqId;
+    const qs = new URLSearchParams({ page: state.page, limit: state.limit });
+    const q = $('#q').value.trim();
+    const topic = $('#topic').value;
+    const era = $('#era').value;
+    if (q) qs.set('q', q);
+    if (state.archiveKind) qs.set('kind', state.archiveKind);
+    if (topic) qs.set('topic', topic);
+    if (era) qs.set('era', era);
+    $('#status').textContent = 'جارٍ التحميل…';
+    try {
+      const data = await api('/api/archive?' + qs);
+      if (id !== reqId) return;
+      state.data = data;
+      state.items = data.items || [];
+      $('#status').textContent = data.total ? data.total + ' سجل — صفحة ' + data.page + ' من ' + data.totalPages : 'لا توجد نتائج مطابقة.';
+      $('#grid').replaceChildren(...data.items.map((it) => {
+        const isImg = it.kind === 'IMG';
+        const urls = Array.isArray(it.image_urls) ? it.image_urls : [];
+        const media = isImg && urls.length
+          ? el('img', { loading: 'lazy', alt: it.title, src: cld(urls[0], 600), dataset: { act: 'zoom', id: it.id }, style: 'cursor:pointer' })
+          : ((!isImg && YT_ID.test(it.youtube_id || ''))
+            ? el('a', { href: 'https://www.youtube.com/watch?v=' + it.youtube_id, target: '_blank', rel: 'noopener noreferrer', text: '▶ مشاهدة على يوتيوب' })
+            : null);
+        return el('article', { class: 'card' },
+          media,
+          el('div', { class: 'row between' },
+            el('span', { class: 'badge', text: it.kind || 'أرشيف' }),
+            el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
+          el('h3', { text: it.title }),
+          el('div', { class: 'muted', text: [it.topic, it.era, it.item_date].filter(Boolean).join(' • ') }),
+          it.description ? el('p', { text: it.description }) : null,
+          state.token ? el('button', {
+            class: 'btn-outline', type: 'button',
+            dataset: { act: 'del', type: 'archive', id: it.id, ref: it.ref_code },
+            text: 'حذف'
+          }) : null
+        );
+      }));
+      const nav = $('#pager');
+      if (data.totalPages <= 1) { nav.replaceChildren(); return; }
+      const btns = [];
+      for (let p = 1; p <= data.totalPages; p++) {
+        btns.push(el('button', { class: p === data.page ? 'btn-bronze' : 'btn-outline', type: 'button', dataset: { page: p }, text: String(p) }));
+      }
+      nav.replaceChildren(...btns);
+    } catch (e) { if (id === reqId) $('#status').textContent = e.message; }
+  }
+
+  $('#pager').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-page]');
+    if (!b) return;
+    state.page = Number(b.dataset.page);
+    loadArchive();
+  });
+
+  for (const id of ['#q', '#topic', '#era']) {
+    $(id).addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.page = 1; loadArchive(); }, 300); });
+    $(id).addEventListener('change', () => { state.page = 1; loadArchive(); });
+  }
+
+  for (const sel of ['#grid', '#devGrid', '#proGrid', '#youthGrid', '#annGrid']) {
+    $(sel).addEventListener('click', async (e) => {
+      const t = e.target.closest('[data-act]');
+      if (!t) return;
+      const { act } = t.dataset;
+      if (act === 'copy') copyText(t.dataset.ref);
+      else if (act === 'zoom') {
+        const it = state.items.find((x) => String(x.id) === t.dataset.id);
+        if (it?.image_urls?.[0]) { $('#lbImg').src = cld(it.image_urls[0], 1400); $('#lbDlg').showModal(); }
+      } else if (act === 'endorse') {
+        const key = String(t.dataset.id);
+        const already = Boolean(state.endorsements[key]);
+        state.endorsements[key] = !already;
+        saveJson('diwan_endorse_v1', state.endorsements);
+        await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/vote', {
+          method: 'POST', body: { delta: already ? -1 : 1 }
+        }).catch(() => {});
+        loadYouth();
+      } else if (act === 'reserve') {
+        if (!state.memberName || !isTriOrQuadName(state.memberName)) {
+          toast('أدخل الاسم الثلاثي أو الرباعي أولاً لحجز الجهاز.');
+          $('#memberErr').textContent = '';
+          $('#memberDlg').showModal();
+          return;
+        }
+        try {
+          await api('/api/devices/' + encodeURIComponent(t.dataset.id) + '/reserve', {
+            method: 'POST', body: { member_name: state.memberName }
+          });
+          const waPhone = (state.cfg?.adminWhatsapp || '').replace(/\D/g, '');
+          const text = encodeURIComponent(`مرحباً، قمت بحجز الجهاز الطبي "${t.dataset.name}" (${t.dataset.ref}) باسم: ${state.memberName}. أرجو تأكيد الحجز.`);
+          $('#waConfirmLink').href = waPhone ? `https://wa.me/${waPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+          $('#reserveMsg').textContent = 'يجب إرسال رسالة التأكيد عبر واتساب خلال 24 ساعة، وإلا سيُلغى الحجز تلقائياً ويعود الجهاز متاحاً.';
+          $('#reserveDlg').showModal();
+          loadStats();
+          loadDevices();
+        } catch (ex) { toast(ex.message); }
+      } else if (act === 'release') {
+        await api('/api/devices/' + encodeURIComponent(t.dataset.id) + '/release', { method: 'POST', auth: true }).catch(() => {});
+        toast('تم فك الحجز.');
+        loadStats();
+        loadDevices();
+      } else if (act === 'del') {
+        if (!confirm('حذف السجل ' + t.dataset.ref + ' نهائيًا؟')) return;
+        const map = {
+          archive: '/api/archive/',
+          devices: '/api/devices/',
+          professionals: '/api/professionals/',
+          'youth-initiatives': '/api/youth-initiatives/',
+          announcements: '/api/announcements/'
+        };
+        try {
+          await api((map[t.dataset.type] || '/api/archive/') + encodeURIComponent(t.dataset.id), { method: 'DELETE', auth: true });
+          toast('تم حذف ' + t.dataset.ref);
+          loadStats();
+          switchTab(state.tab);
+        } catch (ex) { toast(ex.message); }
+      }
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-close]');
+    if (c) c.closest('dialog')?.close();
+  });
+
+  function syncUI() {
+    const isAdmin = Boolean(state.token);
+    const hasMember = Boolean(state.memberName);
+    $('#memberMode').textContent = isAdmin
+      ? 'وضع الأدمن (' + (state.adminUser || 'admin') + ')'
+      : (hasMember ? 'أهلاً، ' + state.memberName : 'وضع الزائر');
+    $('#logoutBtn').hidden = !isAdmin;
+    $('#notifBtn').hidden = !isAdmin;
+    $('#openAnnBtn').hidden = !isAdmin;
+    $('#openDevBtn').hidden = !isAdmin;
+    $('#openProBtn').hidden = !isAdmin;
+    $('#memberBtn').hidden = hasMember || isAdmin;
+    $('#memberLogoutBtn').hidden = !hasMember || isAdmin;
+    if (hasMember && !$('#volName').value) $('#volName').value = state.memberName;
+    switchTab(state.tab);
+  }
+
+  $('#memberBtn').addEventListener('click', () => {
+    $('#memberErr').textContent = '';
+    $('#memName').value = state.memberName || '';
+    $('#memberDlg').showModal();
+  });
+
+  $('#memberLogoutBtn').addEventListener('click', () => {
+    state.memberName = '';
+    localStorage.removeItem('diwan_member_name');
+    $('#memberErr').textContent = '';
+    $('#memName').value = '';
+    $('#memberDlg').showModal();
+  });
+
+  $('#memberForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fullName = $('#memName').value.trim().replace(/\s+/g, ' ');
+    if (!isTriOrQuadName(fullName)) {
+      $('#memberErr').textContent = 'يرجى إدخال الاسم الثلاثي أو الرباعي (3 إلى 4 كلمات).';
+      return;
+    }
+    $('#memberErr').textContent = '';
+    await api('/api/members/identify', { method: 'POST', body: { full_name: fullName } }).catch(() => {});
+    state.memberName = fullName;
+    localStorage.setItem('diwan_member_name', fullName);
+    $('#memberDlg').close();
+    toast('تم اعتماد الاسم: ' + fullName);
+    syncUI();
+  });
+
+  $('#adminBtn').addEventListener('click', () => {
+    $('#loginErr').textContent = '';
+    $('#adminUserInput').value = state.adminUser || '';
+    $('#tokenInput').value = '';
+    $('#loginDlg').showModal();
+  });
+
+  $('#logoutBtn').addEventListener('click', () => {
+    state.token = '';
+    state.adminUser = '';
+    sessionStorage.removeItem('diwan_admin');
+    sessionStorage.removeItem('diwan_admin_user');
+    toast('تم تسجيل خروج الأدمن.');
+    syncUI();
+  });
+
+  $('#loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#loginErr').textContent = 'جارٍ التحقق…';
+    try {
+      const r = await api('/api/admin/login', {
+        method: 'POST',
+        body: { username: $('#adminUserInput').value.trim(), password: $('#tokenInput').value.trim() }
+      });
+      state.token = r.token;
+      state.adminUser = r.username;
+      sessionStorage.setItem('diwan_admin', r.token);
+      sessionStorage.setItem('diwan_admin_user', r.username);
+      $('#loginDlg').close();
+      toast('تم الدخول كأدمن.');
+      loadStats();
+      syncUI();
+    } catch (ex) { $('#loginErr').textContent = ex.message; }
+  });
+
+  $('#notifBtn').addEventListener('click', async () => {
+    $('#notifDlg').showModal();
+    $('#notifList').replaceChildren(el('p', { class: 'muted', text: 'جارٍ التحميل…' }));
+    try {
+      const { items = [] } = await api('/api/admin/notifications', { auth: true });
+      if (!items.length) {
+        $('#notifList').replaceChildren(el('p', { class: 'muted', text: 'لا توجد طلبات أو إشعارات بعد.' }));
+        return;
+      }
+      $('#notifList').replaceChildren(...items.map((n) => el('div', { class: 'card' },
+        el('div', { class: 'row between' },
+          el('strong', { text: n.title }),
+          el('span', { class: 'badge', text: n.is_read ? 'مقروء' : 'جديد' })),
+        el('p', { text: n.details }),
+        el('div', { class: 'muted', text: fmtDate(n.created_at) })
+      )));
+    } catch (ex) { $('#notifList').replaceChildren(el('p', { class: 'err', text: ex.message })); }
+  });
+
+  $('#markReadBtn').addEventListener('click', async () => {
+    await api('/api/admin/notifications/read-all', { method: 'POST', auth: true }).catch(() => {});
+    loadStats();
+    $('#notifBtn').click();
+  });
+
+  function uploadCloudinary(file) {
+    return new Promise((resolve, reject) => {
+      const { cloudName, uploadPreset } = state.cfg || {};
+      if (!cloudName || !uploadPreset) { reject(new Error('إعدادات Cloudinary غير متوفرة.')); return; }
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('upload_preset', uploadPreset);
+      fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(cloudName) + '/image/upload', { method: 'POST', body: fd })
+        .then((r) => r.json())
+        .then((d) => d.secure_url ? resolve(d.secure_url) : reject(new Error(d.error?.message || 'فشل الرفع.')))
+        .catch(() => reject(new Error('تعذّر الاتصال بـ Cloudinary.')));
+    });
+  }
+
+  $('#aImgFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $('#aUpStatus').textContent = 'جارٍ رفع الصورة…';
+    $('#aSaveBtn').disabled = true;
+    try {
+      state.annImgUrl = await uploadCloudinary(file);
+      $('#aUpStatus').textContent = '✓ تم رفع الصورة.';
+    } catch (ex) { $('#aUpStatus').textContent = '✗ ' + ex.message; }
+    finally { $('#aSaveBtn').disabled = false; }
+  });
+
+  $('#dImgFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $('#dUpStatus').textContent = 'جارٍ رفع الصورة…';
+    $('#dSaveBtn').disabled = true;
+    try {
+      state.devImgUrl = await uploadCloudinary(file);
+      $('#dUpStatus').textContent = '✓ تم رفع الصورة.';
+    } catch (ex) { $('#dUpStatus').textContent = '✗ ' + ex.message; }
+    finally { $('#dSaveBtn').disabled = false; }
+  });
+
+  $('#fFiles').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    for (const file of files) {
+      if (file.size > MAX_IMG_MB * 1048576) { toast('الصورة كبيرة جداً.'); continue; }
+      state.uploading++;
+      $('#saveBtn').disabled = true;
+      const row = el('div', { class: 'muted', text: 'جارٍ رفع: ' + file.name });
+      $('#upList').append(row);
+      try {
+        const url = await uploadCloudinary(file);
+        state.images.push(url);
+        row.textContent = '✓ تم رفع: ' + file.name;
+      } catch (ex) { row.textContent = '✗ ' + ex.message; }
+      finally { state.uploading--; $('#saveBtn').disabled = state.uploading > 0; }
+    }
+  });
+
+  $('#addBtn').addEventListener('click', () => {
+    if (state.tab === 'devices') { state.devImgUrl = ''; $('#devForm').reset(); $('#dUpStatus').textContent = ''; $('#devErr').textContent = ''; $('#devDlg').showModal(); return; }
+    if (state.tab === 'professionals') { $('#proForm').reset(); $('#proErr').textContent = ''; $('#proDlg').showModal(); return; }
+    if (state.tab === 'diwan') { state.annImgUrl = ''; $('#annForm').reset(); $('#aUpStatus').textContent = ''; $('#annErr').textContent = ''; $('#annDlg').showModal(); return; }
+    state.images = [];
+    $('#addForm').reset();
+    $('#upList').replaceChildren();
+    $('#addErr').textContent = '';
+    $('#grpImg').hidden = $('#fKind').value === 'VID';
+    $('#grpVid').hidden = $('#fKind').value !== 'VID';
+    $('#addDlg').showModal();
+  });
+
+  $('#openAnnBtn').addEventListener('click', () => { state.annImgUrl = ''; $('#annForm').reset(); $('#aUpStatus').textContent = ''; $('#annErr').textContent = ''; $('#annDlg').showModal(); });
+  $('#openDevBtn').addEventListener('click', () => { state.devImgUrl = ''; $('#devForm').reset(); $('#dUpStatus').textContent = ''; $('#devErr').textContent = ''; $('#devDlg').showModal(); });
+  $('#openProBtn').addEventListener('click', () => { $('#proForm').reset(); $('#proErr').textContent = ''; $('#proDlg').showModal(); });
+  $('#fKind').addEventListener('change', () => {
+    const vid = $('#fKind').value === 'VID';
+    $('#grpImg').hidden = vid;
+    $('#grpVid').hidden = !vid;
+  });
+
+  $('#annForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const rec = await api('/api/announcements', {
+        method: 'POST', auth: true,
+        body: {
+          title: $('#aTitle').value.trim(), event_date: $('#aDate').value.trim(),
+          body: $('#aBody').value.trim(), image_url: state.annImgUrl
+        }
+      });
+      $('#annDlg').close();
+      toast('تم نشر الإعلان: ' + rec.ref_code);
+      loadStats();
+      loadAnnouncements();
+    } catch (ex) { $('#annErr').textContent = ex.message; }
+  });
+
+  $('#addForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const kind = $('#fKind').value;
+    const body = {
+      kind, topic: $('#fTopic').value, era: $('#fEra').value,
+      title: $('#fTitle').value.trim(), item_date: $('#fDate').value.trim(),
+      description: $('#fDesc').value.trim()
+    };
+    if (kind === 'VID') body.youtube_url = $('#fYt').value.trim();
+    else if (state.images.length) body.image_urls = state.images;
+    try {
+      const rec = await api('/api/archive', { method: 'POST', body, auth: true });
+      $('#addDlg').close();
+      toast('تمت الإضافة: ' + rec.ref_code);
+      loadStats();
+      loadArchive();
+    } catch (ex) { $('#addErr').textContent = ex.message; }
+  });
+
+  $('#devForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const rec = await api('/api/devices', {
+        method: 'POST', auth: true,
+        body: {
+          device_name: $('#dName').value.trim(), category: $('#dCat').value.trim(),
+          availability: $('#dAvail').value, contact_info: $('#dContact').value.trim(),
+          location_note: $('#dLoc').value.trim(), notes: $('#dNotes').value.trim(),
+          image_url: state.devImgUrl
+        }
+      });
+      $('#devDlg').close();
+      toast('تمت إضافة الجهاز: ' + rec.ref_code);
+      loadStats();
+      loadDevices();
+    } catch (ex) { $('#devErr').textContent = ex.message; }
+  });
+
+  $('#proForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const rec = await api('/api/professionals', {
+        method: 'POST', auth: true,
+        body: {
+          full_name: $('#pName').value.trim(), specialty: $('#pSpec').value.trim(),
+          service_type: $('#pType').value, area_note: $('#pArea').value.trim(),
+          contact_info: $('#pContact').value.trim(), description: $('#pDesc').value.trim()
+        }
+      });
+      $('#proDlg').close();
+      toast('تمت الإضافة: ' + rec.ref_code);
+      loadStats();
+      loadProfessionals();
+    } catch (ex) { $('#proErr').textContent = ex.message; }
+  });
+
+  (async function init() {
+    try {
+      state.cfg = await api('/api/config');
+      const fill = (sel, first, list) => {
+        $(sel).replaceChildren(
+          ...(first ? [el('option', { value: '', text: first })] : []),
+          ...(list || []).map((v) => el('option', { value: v, text: v }))
+        );
+      };
+      fill('#topic', 'جميع الموضوعات', state.cfg.topics);
+      fill('#era', 'جميع الفترات', state.cfg.eras);
+      fill('#fTopic', null, state.cfg.topics);
+      fill('#fEra', null, state.cfg.eras);
+    } catch { /* تجاهل */ }
+    syncUI();
+    loadStats();
+  })();
+})();
