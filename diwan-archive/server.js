@@ -15,7 +15,6 @@ const ADMIN_WHATSAPP = (process.env.ADMIN_WHATSAPP || '').trim();
 const CLOUD_NAME = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
 const UPLOAD_PRESET = (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim();
 
-const PASS_REGEX = /^[A-Za-z]{3}\d{3}$/;
 const RESERVATION_HOURS = 24;
 
 if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 8) {
@@ -41,19 +40,9 @@ const CONFIG = {
   eras: ['قبل 1950', '1950 - 1979', '1980 - 1999', '2000 - 2019', '2020 - الآن']
 };
 
-function hashPass(pass) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(pass, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-function verifyPass(pass, stored) {
-  const [salt, key] = String(stored || '').split(':');
-  if (!salt || !key) return false;
-  const derived = crypto.scryptSync(pass, salt, 64);
-  const keyBuf = Buffer.from(key, 'hex');
-  if (derived.length !== keyBuf.length) return false;
-  return crypto.timingSafeEqual(derived, keyBuf);
+function isValidTriOrQuadName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.length >= 3 && parts.length <= 5;
 }
 
 function isAdminAuth(req) {
@@ -181,7 +170,6 @@ async function initDb() {
       id BIGSERIAL PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
       display_name TEXT NOT NULL,
-      pass_hash TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -243,43 +231,23 @@ app.get('/api/admin/check', requireAdmin, (_req, res) => {
   res.json({ ok: true, username: ADMIN_USERNAME });
 });
 
-/* ---------- هوية الزوار (3 أحرف + 3 أرقام، بدون هاتف) ---------- */
-app.post('/api/members/auth', async (req, res) => {
-  if (!pool) return res.status(503).json({ error: 'قاعدة البيانات غير متصلة.' });
-  const displayName = String(req.body?.display_name || '').trim();
-  const password = String(req.body?.password || '').trim();
-  const mode = req.body?.mode === 'signup' ? 'signup' : 'signin';
-
-  if (displayName.length < 2) {
-    return res.status(400).json({ error: 'يرجى إدخال الاسم التعريفي (حرفان على الأقل).' });
-  }
-  if (!PASS_REGEX.test(password)) {
-    return res.status(400).json({ error: 'كلمة السر يجب أن تكون 3 أحرف و3 أرقام (مثال: abc123).' });
+/* ---------- هوية الزائر بالاسم الثلاثي أو الرباعي فقط ---------- */
+app.post('/api/members/identify', async (req, res) => {
+  const fullName = String(req.body?.full_name || '').trim().replace(/\s+/g, ' ');
+  if (!isValidTriOrQuadName(fullName)) {
+    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي (3 إلى 4 كلمات).' });
   }
 
-  const key = displayName.toLowerCase().replace(/\s+/g, '_');
-  const existing = await pool.query('SELECT id, username, display_name, pass_hash FROM members WHERE username = $1', [key]);
-
-  if (mode === 'signup') {
-    if (existing.rows.length) {
-      return res.status(409).json({ error: 'هذا الاسم مسجل مسبقًا، اختر تسجيل دخول.' });
-    }
-    const passHash = hashPass(password);
-    const ins = await pool.query(
-      'INSERT INTO members (username, display_name, pass_hash) VALUES ($1, $2, $3) RETURNING id, display_name',
-      [key, displayName, passHash]
+  if (pool) {
+    const key = fullName.toLowerCase();
+    await pool.query(
+      `INSERT INTO members (username, display_name)
+       VALUES ($1, $2)
+       ON CONFLICT (username) DO UPDATE SET display_name = EXCLUDED.display_name`,
+      [key, fullName]
     );
-    return res.status(201).json({ id: ins.rows[0].id, display_name: ins.rows[0].display_name, mode: 'signup' });
   }
-
-  if (!existing.rows.length) {
-    return res.status(404).json({ error: 'الحساب غير موجود، أنشئ حسابًا جديدًا أولًا.' });
-  }
-  const member = existing.rows[0];
-  if (!verifyPass(password, member.pass_hash)) {
-    return res.status(401).json({ error: 'كلمة السر غير مطابقة لهذا الاسم.' });
-  }
-  return res.json({ id: member.id, display_name: member.display_name, mode: 'signin' });
+  return res.json({ ok: true, display_name: fullName });
 });
 
 app.get('/api/stats', async (_req, res) => {
@@ -451,8 +419,8 @@ app.post('/api/devices/:id/reserve', async (req, res) => {
   await releaseExpiredReservations();
 
   const memberName = String(req.body?.member_name || '').trim();
-  if (!memberName) {
-    return res.status(400).json({ error: 'يرجى تسجيل الدخول بهويتك التعريفية أولاً لحجز الجهاز.' });
+  if (!isValidTriOrQuadName(memberName)) {
+    return res.status(400).json({ error: 'يرجى تحديد هويتك بالاسم الثلاثي أو الرباعي أولاً.' });
   }
 
   const current = await pool.query('SELECT * FROM medical_devices WHERE id = $1', [req.params.id]);
