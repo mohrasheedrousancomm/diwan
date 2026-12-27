@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5">
+  <link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
   <header class="hero">
@@ -24,7 +24,7 @@
 
       <div class="search-bar">
         <input id="globalSearch" type="search" placeholder="ابحث بالرقم المرجعي، الأجهزة الطبية، المهنيين…" aria-label="بحث شامل">
-        <button id="memberBtn" class="btn-outline" type="button" title="هوية الزائر">👤 دخول زائر</button>
+        <button id="memberBtn" class="btn-outline" type="button" title="هوية الزائر">👤 دخول / تسجيل</button>
         <button id="notifBtn" class="icon-btn" type="button" title="صندوق الطلبات والإشعارات" hidden>🔔 <span id="notifBadge">0</span></button>
         <button id="adminBtn" class="icon-btn" type="button" title="دخول الأدمن">⋮</button>
       </div>
@@ -189,7 +189,10 @@
       <div class="pill-wrap" id="kindPills">
         <button class="pill-btn active" type="button" data-kind="">فهرس الكل</button>
         <button class="pill-btn" type="button" data-kind="IMG">📷 أرشيف مصوّر</button>
-        <button class="pill-btn" type="button" data-kind="VID">🎬 أرشيف متلفز / فيديوهات</button>
+        <button class="pill-btn" type="button" data-kind="TV">📺 أرشيف متلفز</button>
+        <button class="pill-btn" type="button" data-kind="VID">🎬 فيديوهات</button>
+        <button class="pill-btn" type="button" data-kind="AUD">🎙️ أرشيف مسموع</button>
+        <button class="pill-btn" type="button" data-kind="DOC">📄 أرشيف مكتوب</button>
       </div>
       <div class="form-card stack">
         <label for="q">بحث في الفهرس (عنوان / رقم مرجعي / وصف)</label>
@@ -205,18 +208,22 @@
     </section>
   </main>
 
-  <!-- نافذة هوية الزائر -->
+  <!-- نافذة هوية الزائر (Sign In / Sign Up) -->
   <dialog id="memberDlg" class="dlg">
     <form id="memberForm" method="dialog" class="stack">
       <h3>هوية الزائر التعريفية</h3>
-      <p class="muted">بدون رقم هاتف: اختر اسمك وكلمة سر من حرفين و4 أرقام (مثال: sr1234).</p>
+      <div class="row">
+        <button id="modeSigninBtn" class="pill-btn active" type="button" data-auth-mode="signin">تسجيل دخول (Sign In)</button>
+        <button id="modeSignupBtn" class="pill-btn" type="button" data-auth-mode="signup">حساب جديد (Sign Up)</button>
+      </div>
+      <p id="memberHint" class="muted">بدون رقم هاتف: أدخل اسمك وكلمة السر (حرفين + 4 أرقام، مثل sr1234).</p>
       <label for="memName">الاسم الكامل أو التعريفي</label>
       <input id="memName" required minlength="2" placeholder="مثال: أحمد الروسان">
       <label for="memPass">كلمة السر (حرفين + 4 أرقام)</label>
       <input id="memPass" dir="ltr" required pattern="[A-Za-z]{2}[0-9]{4}" maxlength="6" placeholder="sr1234">
       <p id="memberErr" class="err"></p>
       <div class="row">
-        <button class="btn-bronze" type="submit">دخول / تسجيل</button>
+        <button id="memberSubmitBtn" class="btn-bronze" type="submit">دخول</button>
         <button class="btn-outline" type="button" data-close>إلغاء</button>
       </div>
     </form>
@@ -227,7 +234,7 @@
     <form id="loginForm" method="dialog" class="stack">
       <h3>دخول الأدمن</h3>
       <label for="adminUserInput">اسم مستخدم الأدمن</label>
-      <input id="adminUserInput" dir="ltr" required placeholder="admin">
+      <input id="adminUserInput" dir="ltr" required placeholder="mohrasheed$">
       <label for="tokenInput">كلمة سر الأدمن (ADMIN_TOKEN)</label>
       <input id="tokenInput" type="password" dir="ltr" required>
       <p id="loginErr" class="err"></p>
@@ -291,7 +298,13 @@
       <h3>إضافة سجل إلى الأرشيف</h3>
       <div class="two">
         <div><label for="fKind">النوع</label>
-          <select id="fKind"><option value="IMG">📷 صور (SR-IMG)</option><option value="VID">🎥 فيديو يوتيوب (SR-VID)</option></select></div>
+          <select id="fKind">
+            <option value="IMG">📷 صور (SR-IMG)</option>
+            <option value="TV">📺 متلفز (SR-TV)</option>
+            <option value="VID">🎥 فيديو يوتيوب (SR-VID)</option>
+            <option value="AUD">🎙️ مسموع (SR-AUD)</option>
+            <option value="DOC">📄 مكتوب (SR-DOC)</option>
+          </select></div>
         <div><label for="fDate">التاريخ</label><input id="fDate" placeholder="مثال: 1985"></div>
       </div>
       <div class="two">
@@ -365,6 +378,6 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="/app.js?v=5" defer></script>
+  <script src="/app.js?v=6" defer></script>
 </body>
 </html>
