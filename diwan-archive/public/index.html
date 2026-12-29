@@ -1,176 +1,558 @@
-(function () {
-  const adminToken = () => localStorage.getItem('diwan_admin_token') || sessionStorage.getItem('diwan_admin_token') || '';
-  const isAdminLoggedIn = () => Boolean(adminToken());
-
-  // 1) توجيه النقر على الإشعار إلى مكانه
-  window.navigateToNotification = function (notif) {
-    if (!notif) return;
-    if (notif.targetTab) {
-      const tabBtn = document.querySelector(`[data-tab="${notif.targetTab}"], #tab-${notif.targetTab}`);
-      if (tabBtn) tabBtn.click();
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ديوان العشيرة الرقمي — سما الروسان</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: #f5f3ef;
+      color: #1f2421;
     }
-    const modal = document.querySelector('.notifications-modal, #notificationsModal, [data-notifications-panel]');
-    if (modal) modal.style.display = 'none';
+    header {
+      background: #1b4d3e;
+      color: #fff;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .container {
+      max-width: 980px;
+      margin: 20px auto;
+      padding: 0 14px 40px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 1px solid #1b4d3e;
+      background: #fff;
+      color: #1b4d3e;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .tab-btn.active {
+      background: #1b4d3e;
+      color: #fff;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #ddd7cc;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .field {
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #c7c1b6;
+      border-radius: 8px;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    button.primary {
+      background: #8b5e34;
+      color: #fff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    button.secondary {
+      background: #eee9df;
+      color: #1f2421;
+      border: 1px solid #cfc8ba;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .notif-panel {
+      position: fixed;
+      top: 68px;
+      left: 16px;
+      width: min(380px, calc(100vw - 32px));
+      background: #fff;
+      border: 1px solid #c7c1b6;
+      border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.18);
+      z-index: 999;
+      display: none;
+      padding: 12px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+    .notif-item {
+      border-bottom: 1px solid #ece7dd;
+      padding: 10px 6px;
+      cursor: pointer;
+    }
+    .notif-item:last-child {
+      border-bottom: none;
+    }
+    .notif-item:hover {
+      background: #faf6ef;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 14px;
+    }
+    .modal-card {
+      background: #fff;
+      width: min(420px, 100%);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 style="margin:0;font-size:20px;">ديوان العشيرة الرقمي — سما الروسان</h1>
+      <small id="adminStatusText">وضع الزائر</small>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="secondary" id="toggleNotifBtn">
+        الإشعارات (<span id="notifCount">0</span>)
+      </button>
+      <button type="button" class="secondary" id="openAdminModalBtn">دخول الأدمن</button>
+      <button type="button" class="secondary hidden" id="logoutAdminBtn">خروج الأدمن</button>
+    </div>
+  </header>
 
-    setTimeout(() => {
-      const target = notif.targetDomId ? document.getElementById(notif.targetDomId) : null;
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.style.outline = '3px solid #8b5e34';
-        target.style.transition = 'outline 0.3s ease';
-        setTimeout(() => {
-          target.style.outline = '';
-        }, 2500);
-      }
-    }, 200);
-  };
+  <div class="notif-panel" id="notificationsPanel" data-notifications-panel>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong>صندوق الطلبات والإشعارات</strong>
+      <button type="button" class="secondary" id="closeNotifBtn">إغلاق</button>
+    </div>
+    <div id="notificationsList">جاري التحميل...</div>
+  </div>
 
-  // 2) إضافة حقول الاسم الثلاثي/الرباعي والهوية لنموذج الاقتراح
-  function enhanceIdeaForm() {
-    const form = document.querySelector('#youthIdeaForm, form[data-youth-idea-form]');
-    if (!form || form.dataset.enhanced) return;
-    form.dataset.enhanced = '1';
+  <div class="container">
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="youth" id="tab-youth">تجمع شباب سما الروسان</button>
+      <button type="button" class="tab-btn" data-tab="devices" id="tab-devices">بنك الأجهزة الطبية</button>
+    </div>
 
-    const extraBox = document.createElement('div');
-    extraBox.style.marginBottom = '12px';
-    extraBox.innerHTML = `
-      <label style="display:block;font-weight:700;margin-bottom:4px;">الاسم الثلاثي أو الرباعي للمقترِح *</label>
-      <input id="proposerNameInput" type="text" required placeholder="مثال: محمد أحمد علي الروسان" style="width:100%;padding:8px;margin-bottom:8px;" />
-      <label style="display:block;font-weight:700;margin-bottom:4px;">تحديد هوية المقترِح *</label>
-      <select id="proposerIdentityInput" required style="width:100%;padding:8px;">
-        <option value="">اختر الهوية...</option>
-        <option value="من أبناء العشيرة (سما الروسان)">من أبناء العشيرة (سما الروسان)</option>
-        <option value="مقيم في البلدة">مقيم في البلدة</option>
-        <option value="مغترب من العشيرة">مغترب من العشيرة</option>
-        <option value="متطوع / شريك مجتمعي">متطوع / شريك مجتمعي</option>
-      </select>
-    `;
-    form.prepend(extraBox);
+    <section id="section-youth">
+      <div class="card">
+        <h2 style="margin-top:0;">تجمع شباب سما الروسان</h2>
+        <p style="margin:4px 0 12px;color:#555;">مبادرات تطوعية، خدمة عامة، تعليم، بيئة، ودعم طاقات شباب البلدة.</p>
+        <div id="initiativesCounterBox" data-initiatives-counter style="font-weight:700;font-size:16px;">
+          عدد المبادرات: 1
+        </div>
+      </div>
 
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const title = (form.querySelector('[name="title"], #ideaTitle')?.value || '').trim();
-      const axis = (form.querySelector('[name="axis"], #ideaAxis')?.value || 'مبادرة التراث').trim();
-      const description = (form.querySelector('[name="description"], #ideaDescription')?.value || '').trim();
-      const proposerName = (document.getElementById('proposerNameInput')?.value || '').trim();
-      const proposerIdentity = (document.getElementById('proposerIdentityInput')?.value || '').trim();
-
-      const res = await fetch('/api/youth/ideas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, axis, description, proposerName, proposerIdentity }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'تعذّر إرسال الاقتراح.');
-        return;
-      }
-      form.reset();
-      await loadYouthSection();
-    });
-  }
-
-  // 3) عرض العدّاد اليدوي للأدمن + بطاقات المبادرات مع أسماء وهويات المؤيِّدين
-  async function loadYouthSection() {
-    const container = document.querySelector('#youthIdeasList, [data-youth-ideas-list]');
-    const counterBox = document.querySelector('#initiativesCounterBox, [data-initiatives-counter]');
-    const res = await fetch('/api/youth');
-    if (!res.ok) return;
-    const data = await res.json();
-
-    if (counterBox) {
-      if (isAdminLoggedIn()) {
-        counterBox.innerHTML = `
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <label><strong>عدد المبادرات (إدخال يدوي للأدمن):</strong></label>
-            <input id="manualInitiativesInput" type="number" min="0" value="${data.manualInitiativesCount}" style="width:90px;padding:6px;" />
-            <button id="saveManualCountBtn" type="button">حفظ العدد</button>
+      <div class="card">
+        <h3 style="margin-top:0;">اقترح فكرة أو مبادرة جديدة</h3>
+        <form id="youthIdeaForm" data-youth-idea-form>
+          <div class="field">
+            <label for="proposerNameInput">الاسم الثلاثي أو الرباعي للمقترِح *</label>
+            <input id="proposerNameInput" type="text" required placeholder="مثال: محمد أحمد علي الروسان" />
           </div>
-        `;
-        document.getElementById('saveManualCountBtn')?.addEventListener('click', async () => {
-          const count = Number(document.getElementById('manualInitiativesInput')?.value);
-          const r = await fetch('/api/admin/youth/initiatives-count', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${adminToken()}`,
-            },
-            body: JSON.stringify({ count }),
-          });
-          const out = await r.json();
-          if (!r.ok) return alert(out.error || 'فشل حفظ العدد.');
-          alert('تم تحديث عدد المبادرات يدوياً.');
+          <div class="field">
+            <label for="proposerIdentityInput">تحديد هوية المقترِح *</label>
+            <select id="proposerIdentityInput" required>
+              <option value="">اختر الهوية...</option>
+              <option value="من أبناء العشيرة (سما الروسان)">من أبناء العشيرة (سما الروسان)</option>
+              <option value="مقيم في البلدة">مقيم في البلدة</option>
+              <option value="مغترب من العشيرة">مغترب من العشيرة</option>
+              <option value="متطوع / شريك مجتمعي">متطوع / شريك مجتمعي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ideaTitle">عنوان الفكرة أو المبادرة *</label>
+            <input id="ideaTitle" name="title" type="text" required placeholder="عنوان المبادرة" />
+          </div>
+          <div class="field">
+            <label for="ideaAxis">المحور</label>
+            <select id="ideaAxis" name="axis">
+              <option value="مبادرة التراث">مبادرة التراث</option>
+              <option value="البيئة والتشجير">البيئة والتشجير</option>
+              <option value="الخدمة المجتمعية">الخدمة المجتمعية</option>
+              <option value="التعليم والشباب">التعليم والشباب</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ideaDescription">وصف مختصر للفكرة *</label>
+            <textarea id="ideaDescription" name="description" rows="3" required placeholder="اشرح الفكرة وكيف تفيد التجمع أو البلدة..."></textarea>
+          </div>
+          <button type="submit" class="primary">اقترح فكرة</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">أفكار ومبادرات التجمع (تصويت وتأييد)</h3>
+        <div id="youthIdeasList" data-youth-ideas-list>جاري التحميل...</div>
+      </div>
+    </section>
+
+    <section id="section-devices" class="hidden">
+      <div class="card">
+        <h2 style="margin-top:0;">بنك الأجهزة الطبية</h2>
+        <form id="bookingForm">
+          <div class="field">
+            <label for="bookingName">الاسم الثلاثي أو الرباعي *</label>
+            <input id="bookingName" type="text" required placeholder="مثال: أحمد محمد علي الروسان" />
+          </div>
+          <div class="field">
+            <label for="bookingPhone">رقم الهاتف (اختياري)</label>
+            <input id="bookingPhone" type="text" placeholder="07XXXXXXXX" />
+          </div>
+          <div class="field">
+            <label for="bookingNotes">ملاحظات</label>
+            <input id="bookingNotes" type="text" placeholder="مثال: كرسي متحرك" />
+          </div>
+          <button type="submit" class="primary">إرسال طلب حجز</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="adminModal">
+    <div class="modal-card">
+      <h3 style="margin-top:0;">دخول الأدمن</h3>
+      <form id="adminLoginForm">
+        <div class="field">
+          <label for="adminUsernameInput">اسم مستخدم الأدمن</label>
+          <input id="adminUsernameInput" type="text" required value="mohrasheed" />
+        </div>
+        <div class="field">
+          <label for="adminTokenInput">كلمة سر الأدمن (ADMIN_TOKEN)</label>
+          <input id="adminTokenInput" type="password" required />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="secondary" id="closeAdminModalBtn">إلغاء</button>
+          <button type="submit" class="primary">دخول</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const TOKEN_KEY = 'diwan_admin_token';
+      const USER_KEY = 'diwan_admin_user';
+
+      const getToken = () => localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || '';
+      const isAdmin = () => Boolean(getToken());
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function syncAdminUi() {
+        const statusEl = document.getElementById('adminStatusText');
+        const openBtn = document.getElementById('openAdminModalBtn');
+        const logoutBtn = document.getElementById('logoutAdminBtn');
+        if (isAdmin()) {
+          const user = localStorage.getItem(USER_KEY) || 'mohrasheed';
+          statusEl.textContent = `وضع الأدمن (${user})`;
+          openBtn.classList.add('hidden');
+          logoutBtn.classList.remove('hidden');
+        } else {
+          statusEl.textContent = 'وضع الزائر';
+          openBtn.classList.remove('hidden');
+          logoutBtn.classList.add('hidden');
+        }
+      }
+
+      function switchTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === tabName);
         });
-      } else {
-        counterBox.textContent = `عدد المبادرات: ${data.manualInitiativesCount}`;
+        document.getElementById('section-youth').classList.toggle('hidden', tabName !== 'youth');
+        document.getElementById('section-devices').classList.toggle('hidden', tabName !== 'devices');
       }
-    }
 
-    if (!container) return;
-    container.innerHTML = (data.ideas || [])
-      .map((idea) => {
-        const endorsements = Array.isArray(idea.endorsements) ? idea.endorsements : [];
-        const supportersHtml = endorsements.length
-          ? endorsements
-              .map((s) => `<li><strong>${s.supporter_name}</strong> — <span>${s.supporter_identity}</span></li>`)
-              .join('')
-          : '<li>لا يوجد مؤيِّدون مسجّلون بعد.</li>';
+      window.navigateToNotification = function (notif) {
+        if (!notif) return;
+        if (notif.targetTab) switchTab(notif.targetTab);
+        document.getElementById('notificationsPanel').style.display = 'none';
 
-        return `
-          <div id="youth-idea-${idea.id}" style="border:1px solid #ddd;border-radius:10px;padding:14px;margin-bottom:12px;background:#fff;">
-            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <strong>${idea.title}</strong>
-              <span>تأييد: ${endorsements.length}</span>
+        setTimeout(() => {
+          const target = notif.targetDomId ? document.getElementById(notif.targetDomId) : null;
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            target.style.outline = '3px solid #8b5e34';
+            setTimeout(() => {
+              target.style.outline = '';
+            }, 2500);
+          }
+        }, 200);
+      };
+
+      async function loadNotifications() {
+        const res = await fetch('/api/notifications');
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = Array.isArray(data.notifications) ? data.notifications : [];
+        document.getElementById('notifCount').textContent = String(list.length);
+
+        const container = document.getElementById('notificationsList');
+        if (!list.length) {
+          container.innerHTML = '<div style="padding:8px;color:#666;">لا توجد إشعارات حالياً.</div>';
+          return;
+        }
+        container.innerHTML = list
+          .map(
+            (n, idx) => `
+              <div class="notif-item" data-notif-idx="${idx}">
+                <div><strong>${escapeHtml(n.title)}</strong></div>
+                <div style="font-size:12px;color:#555;">${escapeHtml(n.subtitle || '')}</div>
+              </div>
+            `
+          )
+          .join('');
+
+        container.querySelectorAll('.notif-item').forEach((el) => {
+          el.addEventListener('click', () => {
+            const idx = Number(el.dataset.notifIdx);
+            window.navigateToNotification(list[idx]);
+          });
+        });
+      }
+
+      async function loadYouthSection() {
+        const res = await fetch('/api/youth');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const counterBox = document.getElementById('initiativesCounterBox');
+        const manualCount = Number(data.manualInitiativesCount ?? 1);
+
+        if (isAdmin()) {
+          counterBox.innerHTML = `
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label for="manualInitiativesInput">عدد المبادرات (إدخال يدوي للأدمن):</label>
+              <input id="manualInitiativesInput" type="number" min="0" value="${manualCount}" style="width:90px;padding:6px;" />
+              <button type="button" class="primary" id="saveManualCountBtn">حفظ العدد</button>
             </div>
-            <div style="font-size:13px;color:#555;margin:6px 0;">
-              المقترِح: <strong>${idea.proposer_name || 'غير محدد'}</strong> | الهوية: <strong>${idea.proposer_identity || 'غير محددة'}</strong>
-            </div>
-            <p style="margin:6px 0;">${idea.description}</p>
-            <div style="margin-top:8px;">
-              <strong style="font-size:13px;">أسماء وهويات المؤيِّدين:</strong>
-              <ul style="margin:4px 0 10px 18px;font-size:13px;">${supportersHtml}</ul>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" onclick="window.endorseIdea(${idea.id})">تأييد (باسم وهوية)</button>
-              ${
-                isAdminLoggedIn()
-                  ? `<button type="button" onclick="window.deleteYouthIdea(${idea.id})">حذف</button>`
-                  : ''
-              }
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-  }
+          `;
+          document.getElementById('saveManualCountBtn')?.addEventListener('click', async () => {
+            const count = Number(document.getElementById('manualInitiativesInput')?.value);
+            const r = await fetch('/api/admin/youth/initiatives-count', {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${getToken()}`,
+              },
+              body: JSON.stringify({ count }),
+            });
+            const out = await r.json();
+            if (!r.ok) return alert(out.error || 'فشل حفظ العدد.');
+            alert('تم تحديث عدد المبادرات يدوياً.');
+          });
+        } else {
+          counterBox.textContent = `عدد المبادرات: ${manualCount}`;
+        }
 
-  window.endorseIdea = async function (ideaId) {
-    const supporterName = prompt('أدخل الاسم الثلاثي أو الرباعي للمؤيِّد:');
-    if (!supporterName) return;
-    const supporterIdentity = prompt('أدخل هوية المؤيِّد (مثال: من أبناء العشيرة / مقيم / مغترب):');
-    if (!supporterIdentity) return;
+        const listEl = document.getElementById('youthIdeasList');
+        const ideas = Array.isArray(data.ideas) ? data.ideas : [];
+        if (!ideas.length) {
+          listEl.innerHTML = '<p style="color:#666;">لا توجد مبادرات مقترحة بعد.</p>';
+          return;
+        }
 
-    const res = await fetch(`/api/youth/ideas/${ideaId}/endorse`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ supporterName, supporterIdentity }),
-    });
-    const out = await res.json();
-    if (!res.ok) return alert(out.error || 'تعذّر تسجيل التأييد.');
-    await loadYouthSection();
-  };
+        listEl.innerHTML = ideas
+          .map((idea) => {
+            const endorsements = Array.isArray(idea.endorsements) ? idea.endorsements : [];
+            const supportersHtml = endorsements.length
+              ? endorsements
+                  .map(
+                    (s) =>
+                      `<li><strong>${escapeHtml(s.supporter_name)}</strong> — <span>${escapeHtml(s.supporter_identity)}</span></li>`
+                  )
+                  .join('')
+              : '<li>لا يوجد مؤيِّدون مسجّلون بعد.</li>';
 
-  window.deleteYouthIdea = async function (ideaId) {
-    if (!isAdminLoggedIn()) return;
-    const res = await fetch(`/api/admin/youth/ideas/${ideaId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken()}` },
-    });
-    if (res.ok) await loadYouthSection();
-  };
+            const delBtn = isAdmin()
+              ? `<button type="button" class="secondary" onclick="window.deleteYouthIdea(${Number(idea.id)})">حذف</button>`
+              : '';
 
-  document.addEventListener('DOMContentLoaded', () => {
-    enhanceIdeaForm();
-    loadYouthSection();
-  });
-})();
+            return `
+              <div id="youth-idea-${Number(idea.id)}" class="card" style="background:#fcfbf8;">
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <strong>${escapeHtml(idea.title)}</strong>
+                  <span>تأييد: ${endorsements.length}</span>
+                </div>
+                <div style="font-size:13px;color:#555;margin:6px 0;">
+                  المقترِح: <strong>${escapeHtml(idea.proposer_name || 'غير محدد')}</strong> |
+                  الهوية: <strong>${escapeHtml(idea.proposer_identity || 'غير محددة')}</strong>
+                </div>
+                <p style="margin:6px 0;">${escapeHtml(idea.description)}</p>
+                <div style="margin-top:8px;">
+                  <strong style="font-size:13px;">أسماء وهويات المؤيِّدين:</strong>
+                  <ul style="margin:4px 0 10px 18px;font-size:13px;">${supportersHtml}</ul>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="secondary" onclick="window.endorseIdea(${Number(idea.id)})">تأييد (باسم وهوية)</button>
+                  ${delBtn}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      window.endorseIdea = async function (ideaId) {
+        const supporterName = prompt('أدخل الاسم الثلاثي أو الرباعي للمؤيِّد:');
+        if (!supporterName) return;
+        const supporterIdentity = prompt('أدخل هوية المؤيِّد (مثال: من أبناء العشيرة / مقيم / مغترب):');
+        if (!supporterIdentity) return;
+
+        const res = await fetch(`/api/youth/ideas/${ideaId}/endorse`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ supporterName, supporterIdentity }),
+        });
+        const out = await res.json();
+        if (!res.ok) return alert(out.error || 'تعذّر تسجيل التأييد.');
+        await loadYouthSection();
+      };
+
+      window.deleteYouthIdea = async function (ideaId) {
+        if (!isAdmin()) return;
+        const res = await fetch(`/api/admin/youth/ideas/${ideaId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` },
+        });
+        if (res.ok) await loadYouthSection();
+      };
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('toggleNotifBtn').addEventListener('click', async () => {
+        const panel = document.getElementById('notificationsPanel');
+        const next = panel.style.display === 'block' ? 'none' : 'block';
+        panel.style.display = next;
+        if (next === 'block') await loadNotifications();
+      });
+
+      document.getElementById('closeNotifBtn').addEventListener('click', () => {
+        document.getElementById('notificationsPanel').style.display = 'none';
+      });
+
+      document.getElementById('openAdminModalBtn').addEventListener('click', () => {
+        document.getElementById('adminModal').style.display = 'flex';
+      });
+
+      document.getElementById('closeAdminModalBtn').addEventListener('click', () => {
+        document.getElementById('adminModal').style.display = 'none';
+      });
+
+      document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('adminUsernameInput').value.trim();
+        const token = document.getElementById('adminTokenInput').value.trim();
+
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, token }),
+        });
+        const out = await res.json();
+        if (!res.ok) return alert(out.error || 'فشل تسجيل الدخول.');
+
+        localStorage.setItem(TOKEN_KEY, out.token);
+        localStorage.setItem(USER_KEY, out.username);
+        document.getElementById('adminModal').style.display = 'none';
+        syncAdminUi();
+        await loadYouthSection();
+      });
+
+      document.getElementById('logoutAdminBtn').addEventListener('click', async () => {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        sessionStorage.removeItem(TOKEN_KEY);
+        syncAdminUi();
+        await loadYouthSection();
+      });
+
+      document.getElementById('youthIdeaForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const proposerName = document.getElementById('proposerNameInput').value.trim();
+        const proposerIdentity = document.getElementById('proposerIdentityInput').value.trim();
+        const title = document.getElementById('ideaTitle').value.trim();
+        const axis = document.getElementById('ideaAxis').value.trim();
+        const description = document.getElementById('ideaDescription').value.trim();
+
+        const res = await fetch('/api/youth/ideas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, axis, description, proposerName, proposerIdentity }),
+        });
+        const out = await res.json();
+        if (!res.ok) return alert(out.error || 'تعذّر إرسال الاقتراح.');
+
+        e.target.reset();
+        await Promise.all([loadYouthSection(), loadNotifications()]);
+      });
+
+      document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fullName = document.getElementById('bookingName').value.trim();
+        const phone = document.getElementById('bookingPhone').value.trim();
+        const notes = document.getElementById('bookingNotes').value.trim();
+
+        const res = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullName, phone, notes }),
+        });
+        const out = await res.json();
+        if (!res.ok) return alert(out.error || 'تعذّر حفظ الحجز.');
+
+        alert(out.policyNotice || 'تم تسجيل الحجز.');
+        e.target.reset();
+        await loadNotifications();
+      });
+
+      syncAdminUi();
+      loadYouthSection();
+      loadNotifications();
+    })();
+  </script>
+</body>
+</html>
