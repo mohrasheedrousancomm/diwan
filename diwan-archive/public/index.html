@@ -1,366 +1,176 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ديوان العشيرة الرقمي — سما الروسان</title>
-  <meta name="description" content="منصة التواصل، الحوكمة، التكافل المجتمعي، والخدمات — ديوان العشيرة الرقمي سما الروسان.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=8">
-</head>
-<body>
-  <header class="hero">
-    <div class="wrap">
-      <div class="hero-top">
-        <div>
-          <h1>ديوان العشيرة الرقمي — سما الروسان</h1>
-          <p class="hero-sub">منصة التواصل، الحوكمة، التكافل المجتمعي، والخدمات — <span id="memberMode">وضع الزائر</span></p>
-        </div>
-        <div class="emblem" aria-hidden="true">🏛️</div>
-      </div>
+(function () {
+  const adminToken = () => localStorage.getItem('diwan_admin_token') || sessionStorage.getItem('diwan_admin_token') || '';
+  const isAdminLoggedIn = () => Boolean(adminToken());
 
-      <div class="search-bar">
-        <input id="globalSearch" type="search" placeholder="ابحث بالرقم المرجعي، الأجهزة الطبية، المهنيين…" aria-label="بحث شامل">
-        <button id="memberBtn" class="btn-outline" type="button" title="تحديد هوية الزائر">👤 الاسم الثلاثي/الرباعي</button>
-        <button id="notifBtn" class="icon-btn" type="button" title="صندوق الطلبات والإشعارات" hidden>🔔 <span id="notifBadge">0</span></button>
-        <button id="adminBtn" class="icon-btn" type="button" title="دخول الأدمن">⋮</button>
-      </div>
+  // 1) توجيه النقر على الإشعار إلى مكانه
+  window.navigateToNotification = function (notif) {
+    if (!notif) return;
+    if (notif.targetTab) {
+      const tabBtn = document.querySelector(`[data-tab="${notif.targetTab}"], #tab-${notif.targetTab}`);
+      if (tabBtn) tabBtn.click();
+    }
+    const modal = document.querySelector('.notifications-modal, #notificationsModal, [data-notifications-panel]');
+    if (modal) modal.style.display = 'none';
 
-      <nav class="nav-tabs" aria-label="أقسام المنصة">
-        <button class="nav-tab active" type="button" data-tab="home">🏠 الواجهة الرئيسية</button>
-        <button class="nav-tab" type="button" data-tab="diwan">🏛️ الديوان والمضافات</button>
-        <button class="nav-tab" type="button" data-tab="devices">🩺 بنك الأجهزة الطبية</button>
-        <button class="nav-tab" type="button" data-tab="professionals">🛠️ المهنيون والمشاريع البيتية</button>
-        <button class="nav-tab" type="button" data-tab="youth">🌱 تجمع شباب سما الروسان</button>
-        <button class="nav-tab" type="button" data-tab="archive">📚 الأرشيف والمكتبة</button>
-      </nav>
-    </div>
-  </header>
+    setTimeout(() => {
+      const target = notif.targetDomId ? document.getElementById(notif.targetDomId) : null;
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.style.outline = '3px solid #8b5e34';
+        target.style.transition = 'outline 0.3s ease';
+        setTimeout(() => {
+          target.style.outline = '';
+        }, 2500);
+      }
+    }, 200);
+  };
 
-  <main class="wrap main-pad">
-    <div class="top-utility">
-      <button id="addBtn" class="btn-bronze" type="button" hidden>+ إضافة</button>
-      <button id="logoutBtn" class="btn-outline" type="button" hidden>خروج الأدمن</button>
-      <button id="memberLogoutBtn" class="btn-outline" type="button" hidden>تغيير الاسم</button>
-    </div>
+  // 2) إضافة حقول الاسم الثلاثي/الرباعي والهوية لنموذج الاقتراح
+  function enhanceIdeaForm() {
+    const form = document.querySelector('#youthIdeaForm, form[data-youth-idea-form]');
+    if (!form || form.dataset.enhanced) return;
+    form.dataset.enhanced = '1';
 
-    <section id="pane-home" class="pane">
-      <div class="pulse-card">
-        <h2>نبض المنصة اليوم</h2>
-        <div class="pulse-list">
-          <div class="pulse-row">
-            <span>أجهزة طبية متاحة للتبرع/الإعارة</span>
-            <strong id="stDevices">0</strong>
+    const extraBox = document.createElement('div');
+    extraBox.style.marginBottom = '12px';
+    extraBox.innerHTML = `
+      <label style="display:block;font-weight:700;margin-bottom:4px;">الاسم الثلاثي أو الرباعي للمقترِح *</label>
+      <input id="proposerNameInput" type="text" required placeholder="مثال: محمد أحمد علي الروسان" style="width:100%;padding:8px;margin-bottom:8px;" />
+      <label style="display:block;font-weight:700;margin-bottom:4px;">تحديد هوية المقترِح *</label>
+      <select id="proposerIdentityInput" required style="width:100%;padding:8px;">
+        <option value="">اختر الهوية...</option>
+        <option value="من أبناء العشيرة (سما الروسان)">من أبناء العشيرة (سما الروسان)</option>
+        <option value="مقيم في البلدة">مقيم في البلدة</option>
+        <option value="مغترب من العشيرة">مغترب من العشيرة</option>
+        <option value="متطوع / شريك مجتمعي">متطوع / شريك مجتمعي</option>
+      </select>
+    `;
+    form.prepend(extraBox);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = (form.querySelector('[name="title"], #ideaTitle')?.value || '').trim();
+      const axis = (form.querySelector('[name="axis"], #ideaAxis')?.value || 'مبادرة التراث').trim();
+      const description = (form.querySelector('[name="description"], #ideaDescription')?.value || '').trim();
+      const proposerName = (document.getElementById('proposerNameInput')?.value || '').trim();
+      const proposerIdentity = (document.getElementById('proposerIdentityInput')?.value || '').trim();
+
+      const res = await fetch('/api/youth/ideas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, axis, description, proposerName, proposerIdentity }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'تعذّر إرسال الاقتراح.');
+        return;
+      }
+      form.reset();
+      await loadYouthSection();
+    });
+  }
+
+  // 3) عرض العدّاد اليدوي للأدمن + بطاقات المبادرات مع أسماء وهويات المؤيِّدين
+  async function loadYouthSection() {
+    const container = document.querySelector('#youthIdeasList, [data-youth-ideas-list]');
+    const counterBox = document.querySelector('#initiativesCounterBox, [data-initiatives-counter]');
+    const res = await fetch('/api/youth');
+    if (!res.ok) return;
+    const data = await res.json();
+
+    if (counterBox) {
+      if (isAdminLoggedIn()) {
+        counterBox.innerHTML = `
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label><strong>عدد المبادرات (إدخال يدوي للأدمن):</strong></label>
+            <input id="manualInitiativesInput" type="number" min="0" value="${data.manualInitiativesCount}" style="width:90px;padding:6px;" />
+            <button id="saveManualCountBtn" type="button">حفظ العدد</button>
           </div>
-          <div class="pulse-row">
-            <span>المهنيون والمشاريع البيتية المسجلة</span>
-            <strong id="stPros">0</strong>
+        `;
+        document.getElementById('saveManualCountBtn')?.addEventListener('click', async () => {
+          const count = Number(document.getElementById('manualInitiativesInput')?.value);
+          const r = await fetch('/api/admin/youth/initiatives-count', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken()}`,
+            },
+            body: JSON.stringify({ count }),
+          });
+          const out = await r.json();
+          if (!r.ok) return alert(out.error || 'فشل حفظ العدد.');
+          alert('تم تحديث عدد المبادرات يدوياً.');
+        });
+      } else {
+        counterBox.textContent = `عدد المبادرات: ${data.manualInitiativesCount}`;
+      }
+    }
+
+    if (!container) return;
+    container.innerHTML = (data.ideas || [])
+      .map((idea) => {
+        const endorsements = Array.isArray(idea.endorsements) ? idea.endorsements : [];
+        const supportersHtml = endorsements.length
+          ? endorsements
+              .map((s) => `<li><strong>${s.supporter_name}</strong> — <span>${s.supporter_identity}</span></li>`)
+              .join('')
+          : '<li>لا يوجد مؤيِّدون مسجّلون بعد.</li>';
+
+        return `
+          <div id="youth-idea-${idea.id}" style="border:1px solid #ddd;border-radius:10px;padding:14px;margin-bottom:12px;background:#fff;">
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <strong>${idea.title}</strong>
+              <span>تأييد: ${endorsements.length}</span>
+            </div>
+            <div style="font-size:13px;color:#555;margin:6px 0;">
+              المقترِح: <strong>${idea.proposer_name || 'غير محدد'}</strong> | الهوية: <strong>${idea.proposer_identity || 'غير محددة'}</strong>
+            </div>
+            <p style="margin:6px 0;">${idea.description}</p>
+            <div style="margin-top:8px;">
+              <strong style="font-size:13px;">أسماء وهويات المؤيِّدين:</strong>
+              <ul style="margin:4px 0 10px 18px;font-size:13px;">${supportersHtml}</ul>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" onclick="window.endorseIdea(${idea.id})">تأييد (باسم وهوية)</button>
+              ${
+                isAdminLoggedIn()
+                  ? `<button type="button" onclick="window.deleteYouthIdea(${idea.id})">حذف</button>`
+                  : ''
+              }
+            </div>
           </div>
-          <div class="pulse-row">
-            <span>المناسبات والإعلانات المنشورة</span>
-            <strong id="stAnn">0</strong>
-          </div>
-          <div class="pulse-row">
-            <span>مواد الأرشيف والمكتبة المفهرسة</span>
-            <strong id="stArchive">0</strong>
-          </div>
-        </div>
-      </div>
+        `;
+      })
+      .join('');
+  }
 
-      <div class="info-card">
-        <div class="info-title">🩺 التكافل الصحي</div>
-        <div id="homeDevCount" class="big-num">0</div>
-        <p class="muted">جهاز طبي متاح للحجز المباشر (تأكيد عبر واتساب خلال 24 ساعة)</p>
-      </div>
-    </section>
+  window.endorseIdea = async function (ideaId) {
+    const supporterName = prompt('أدخل الاسم الثلاثي أو الرباعي للمؤيِّد:');
+    if (!supporterName) return;
+    const supporterIdentity = prompt('أدخل هوية المؤيِّد (مثال: من أبناء العشيرة / مقيم / مغترب):');
+    if (!supporterIdentity) return;
 
-    <section id="pane-diwan" class="pane" hidden>
-      <div class="section-head">
-        <div class="pill-stack">
-          <button class="pill-btn active" type="button" data-diwan="events">📅 المناسبات والإعلانات</button>
-        </div>
-        <button id="openAnnBtn" class="btn-bronze" type="button" hidden>+ إضافة منشور أو إعلان</button>
-      </div>
-      <p id="annStatus" class="status-msg"></p>
-      <div id="annGrid" class="cards-grid"></div>
-    </section>
+    const res = await fetch(`/api/youth/ideas/${ideaId}/endorse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ supporterName, supporterIdentity }),
+    });
+    const out = await res.json();
+    if (!res.ok) return alert(out.error || 'تعذّر تسجيل التأييد.');
+    await loadYouthSection();
+  };
 
-    <section id="pane-devices" class="pane" hidden>
-      <div class="section-cta">
-        <button id="openDevBtn" class="btn-bronze" type="button" hidden>+ إضافة جهاز طبي</button>
-      </div>
-      <div class="form-card stack">
-        <label for="devQ">بحث باسم الجهاز</label>
-        <input id="devQ" type="search" placeholder="مثال: كرسي متحرك، سرير، أكسجين…">
-        <label for="devCat">نوع الجهاز</label>
-        <select id="devCat">
-          <option value="">جميع الأجهزة</option>
-          <option value="تنفس وأكسجين">تنفس وأكسجين</option>
-          <option value="حركة وتنقل">حركة وتنقل</option>
-          <option value="قياس ومتابعة">قياس ومتابعة</option>
-          <option value="عناية منزلية">عناية منزلية</option>
-        </select>
-        <label for="devAvail">الحالة</label>
-        <select id="devAvail" class="accent-ring">
-          <option value="">الكل</option>
-          <option value="available">متاح</option>
-          <option value="reserved">محجوز</option>
-          <option value="loaned">مُعار</option>
-        </select>
-      </div>
-      <p id="devStatus" class="status-msg"></p>
-      <div id="devGrid" class="cards-grid"></div>
-    </section>
+  window.deleteYouthIdea = async function (ideaId) {
+    if (!isAdminLoggedIn()) return;
+    const res = await fetch(`/api/admin/youth/ideas/${ideaId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken()}` },
+    });
+    if (res.ok) await loadYouthSection();
+  };
 
-    <section id="pane-professionals" class="pane" hidden>
-      <div class="section-head">
-        <p class="muted">مهن وحرف ومشاريع الطبخ المنزلي والولائم والمونة.</p>
-        <button id="openProBtn" class="btn-bronze" type="button" hidden>+ أضف مهنيًا أو مشروعًا بيتيًا</button>
-      </div>
-      <div class="form-card stack">
-        <label for="proQ">بحث بالاسم أو الخدمة</label>
-        <input id="proQ" type="search" placeholder="ابحث بالاسم أو نوع الخدمة…">
-        <label for="proType">التصنيف</label>
-        <select id="proType">
-          <option value="">جميع التصنيفات</option>
-          <option value="professional">مهني / حرفي</option>
-          <option value="home_business">مشروع بيتي</option>
-        </select>
-      </div>
-      <p id="proStatus" class="status-msg"></p>
-      <div id="proGrid" class="cards-grid"></div>
-    </section>
-
-    <section id="pane-youth" class="pane" hidden>
-      <div class="soft-card">
-        <h2>🌱 تجمع شباب سما الروسان</h2>
-        <p class="muted">مبادرات تطوعية، خدمة عامة، تعليم، بيئة، ودعم طاقات شباب البلدة.</p>
-        <div class="counter-box">
-          <span>عداد مبادرات التجمع</span>
-          <strong id="stYouth">0</strong>
-        </div>
-      </div>
-
-      <h3 class="sub-heading">💡 أفكار ومبادرات التجمع (تصويت وتأييد)</h3>
-      <form id="ideaForm" class="form-card stack">
-        <h4>اقترح فكرة أو مبادرة جديدة</h4>
-        <label for="yTitle">عنوان الفكرة أو المبادرة</label>
-        <input id="yTitle" maxlength="180" required placeholder="عنوان الفكرة أو المبادرة…">
-        <label for="yPillar">المحور</label>
-        <select id="yPillar">
-          <option value="heritage_pitch">مبادرة التراث</option>
-          <option value="student_fund">صندوق الطلبة</option>
-          <option value="tree_planting">التشجير</option>
-          <option value="survey">مسح واستبيان</option>
-        </select>
-        <label for="ySummary">وصف مختصر للفكرة</label>
-        <textarea id="ySummary" rows="3" placeholder="اشرح الفكرة وكيف تفيد التجمع أو البلدة…"></textarea>
-        <button class="btn-bronze" type="submit">اقترح فكرة</button>
-      </form>
-      <div id="youthGrid" class="cards-grid"></div>
-
-      <form id="volForm" class="form-card stack">
-        <h4>🙋 انضم كمتطوع في التجمع</h4>
-        <label for="volName">الاسم الثلاثي أو الرباعي</label>
-        <input id="volName" placeholder="مثال: محمد رشيد أحمد الروسان" required>
-        <label for="volField">المجال المفضل</label>
-        <select id="volField">
-          <option value="التطوع والخدمة الميدانية">التطوع والخدمة الميدانية</option>
-          <option value="التنظيم والإعلام">التنظيم والإعلام</option>
-          <option value="التشجير والبيئة">التشجير والبيئة</option>
-          <option value="المبادرات التعليمية">المبادرات التعليمية</option>
-        </select>
-        <label for="volSkills">ملاحظات أو مهارات</label>
-        <textarea id="volSkills" rows="2" placeholder="شاركنا مهاراتك أو اهتماماتك…"></textarea>
-        <button class="btn-outline" type="submit">إرسال طلب التطوع</button>
-      </form>
-    </section>
-
-    <section id="pane-archive" class="pane" hidden>
-      <div class="pill-wrap" id="kindPills">
-        <button class="pill-btn active" type="button" data-kind="">فهرس الكل</button>
-        <button class="pill-btn" type="button" data-kind="IMG">📷 أرشيف مصوّر</button>
-        <button class="pill-btn" type="button" data-kind="TV">📺 أرشيف متلفز</button>
-        <button class="pill-btn" type="button" data-kind="VID">🎬 فيديوهات</button>
-        <button class="pill-btn" type="button" data-kind="AUD">🎙️ أرشيف مسموع</button>
-        <button class="pill-btn" type="button" data-kind="DOC">📄 أرشيف مكتوب</button>
-      </div>
-      <div class="form-card stack">
-        <label for="q">بحث في الفهرس (عنوان / رقم مرجعي / وصف)</label>
-        <input id="q" type="search" placeholder="مثال: SR-IMG-001 أو كلمة مفتاحية…">
-        <label for="topic">فهرس الموضوع</label>
-        <select id="topic"><option value="">جميع الموضوعات</option></select>
-        <label for="era">فهرس الفترة الزمنية</label>
-        <select id="era"><option value="">جميع الفترات</option></select>
-      </div>
-      <p id="status" class="status-msg"></p>
-      <div id="grid" class="cards-grid"></div>
-      <nav id="pager" class="pager"></nav>
-    </section>
-  </main>
-
-  <!-- هوية الزائر (الاسم الثلاثي أو الرباعي فقط) -->
-  <dialog id="memberDlg" class="dlg">
-    <form id="memberForm" method="dialog" class="stack">
-      <h3>هوية الزائر التعريفية</h3>
-      <p class="muted">بدون كلمة سر أو رقم هاتف: أدخل الاسم الثلاثي أو الرباعي فقط.</p>
-      <label for="memName">الاسم الثلاثي أو الرباعي</label>
-      <input id="memName" required placeholder="مثال: محمد رشيد أحمد الروسان">
-      <p id="memberErr" class="err"></p>
-      <div class="row">
-        <button class="btn-bronze" type="submit">اعتماد الاسم</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="loginDlg" class="dlg">
-    <form id="loginForm" method="dialog" class="stack">
-      <h3>دخول الأدمن</h3>
-      <label for="adminUserInput">اسم مستخدم الأدمن</label>
-      <input id="adminUserInput" dir="ltr" required placeholder="admin">
-      <label for="tokenInput">كلمة سر الأدمن (ADMIN_TOKEN)</label>
-      <input id="tokenInput" type="password" dir="ltr" required>
-      <p id="loginErr" class="err"></p>
-      <div class="row">
-        <button class="btn-bronze" type="submit">دخول</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="notifDlg" class="dlg wide">
-    <div class="stack">
-      <div class="row between">
-        <h3>صندوق الطلبات والإشعارات</h3>
-        <button id="markReadBtn" class="btn-outline" type="button">تحديد الكل كمقروء</button>
-      </div>
-      <div id="notifList" class="stack"></div>
-      <div class="row">
-        <button class="btn-outline" type="button" data-close>إغلاق</button>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="annDlg" class="dlg wide">
-    <form id="annForm" method="dialog" class="stack">
-      <h3>إضافة منشور أو إعلان في الديوان</h3>
-      <label for="aTitle">العنوان</label>
-      <input id="aTitle" required>
-      <label for="aDate">التاريخ / المناسبة (اختياري)</label>
-      <input id="aDate" placeholder="مثال: الجمعة 5:00 مساءً">
-      <label for="aBody">نص الإعلان أو المنشور</label>
-      <textarea id="aBody" rows="4" required></textarea>
-      <label for="aImgFile">صورة اختيارية (تُرفع إلى Cloudinary)</label>
-      <input id="aImgFile" type="file" accept="image/*">
-      <div id="aUpStatus" class="muted"></div>
-      <p id="annErr" class="err"></p>
-      <div class="row">
-        <button id="aSaveBtn" class="btn-bronze" type="submit">نشر</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="reserveDlg" class="dlg">
-    <div class="stack">
-      <h3>تم تسجيل الحجز المبدئي ✓</h3>
-      <p id="reserveMsg" class="muted"></p>
-      <a id="waConfirmLink" class="btn-bronze" target="_blank" rel="noopener noreferrer" style="text-align:center;text-decoration:none;">
-        إرسال رسالة التأكيد عبر واتساب الآن
-      </a>
-      <button class="btn-outline" type="button" data-close>إغلاق</button>
-    </div>
-  </dialog>
-
-  <dialog id="addDlg" class="dlg wide">
-    <form id="addForm" method="dialog" class="stack">
-      <h3>إضافة سجل إلى الأرشيف</h3>
-      <div class="two">
-        <div><label for="fKind">النوع</label>
-          <select id="fKind">
-            <option value="IMG">📷 صور (SR-IMG)</option>
-            <option value="TV">📺 متلفز (SR-TV)</option>
-            <option value="VID">🎥 فيديو يوتيوب (SR-VID)</option>
-            <option value="AUD">🎙️ مسموع (SR-AUD)</option>
-            <option value="DOC">📄 مكتوب (SR-DOC)</option>
-          </select></div>
-        <div><label for="fDate">التاريخ</label><input id="fDate" placeholder="مثال: 1985"></div>
-      </div>
-      <div class="two">
-        <div><label for="fTopic">الموضوع</label><select id="fTopic"></select></div>
-        <div><label for="fEra">الفترة</label><select id="fEra"></select></div>
-      </div>
-      <label for="fTitle">العنوان</label><input id="fTitle" required>
-      <label for="fDesc">الوصف</label><textarea id="fDesc" rows="3"></textarea>
-      <div id="grpImg" class="stack">
-        <label for="fFiles">صور — تُرفع إلى Cloudinary</label>
-        <input id="fFiles" type="file" accept="image/*" multiple>
-        <div id="upList"></div>
-      </div>
-      <div id="grpVid" class="stack" hidden>
-        <label for="fYt">رابط يوتيوب</label><input id="fYt" type="url" dir="ltr">
-      </div>
-      <p id="addErr" class="err"></p>
-      <div class="row">
-        <button id="saveBtn" class="btn-bronze" type="submit">حفظ</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="devDlg" class="dlg wide">
-    <form id="devForm" method="dialog" class="stack">
-      <h3>إضافة جهاز طبي</h3>
-      <label for="dName">اسم الجهاز</label><input id="dName" required>
-      <div class="two">
-        <div><label for="dCat">التصنيف</label><input id="dCat" placeholder="حركة وتنقل، تنفس…"></div>
-        <div><label for="dAvail">التوفر</label>
-          <select id="dAvail"><option value="available">متاح</option><option value="reserved">محجوز</option><option value="loaned">مُعار</option></select></div>
-      </div>
-      <label for="dContact">التواصل</label><input id="dContact">
-      <label for="dLoc">موقع الاستلام</label><input id="dLoc">
-      <label for="dNotes">ملاحظات</label><textarea id="dNotes" rows="2"></textarea>
-      <label for="dImgFile">صورة الجهاز (اختياري)</label>
-      <input id="dImgFile" type="file" accept="image/*">
-      <div id="dUpStatus" class="muted"></div>
-      <p id="devErr" class="err"></p>
-      <div class="row">
-        <button id="dSaveBtn" class="btn-bronze" type="submit">حفظ</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="proDlg" class="dlg wide">
-    <form id="proForm" method="dialog" class="stack">
-      <h3>إضافة مهني أو مشروع بيتي</h3>
-      <label for="pName">الاسم</label><input id="pName" required>
-      <div class="two">
-        <div><label for="pSpec">التخصص</label><input id="pSpec" required></div>
-        <div><label for="pType">النوع</label>
-          <select id="pType"><option value="professional">مهني / حرفي</option><option value="home_business">مشروع بيتي</option></select></div>
-      </div>
-      <label for="pArea">المنطقة</label><input id="pArea">
-      <label for="pContact">التواصل</label><input id="pContact">
-      <label for="pDesc">الوصف</label><textarea id="pDesc" rows="2"></textarea>
-      <p id="proErr" class="err"></p>
-      <div class="row">
-        <button class="btn-bronze" type="submit">حفظ</button>
-        <button class="btn-outline" type="button" data-close>إلغاء</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="lbDlg" class="dlg lb">
-    <button class="btn-outline" type="button" data-close>✕ إغلاق</button>
-    <img id="lbImg" alt="">
-  </dialog>
-
-  <div id="toast" class="toast" hidden></div>
-  <script src="/app.js?v=8" defer></script>
-</body>
-</html>
+  document.addEventListener('DOMContentLoaded', () => {
+    enhanceIdeaForm();
+    loadYouthSection();
+  });
+})();
