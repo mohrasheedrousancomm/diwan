@@ -21,11 +21,13 @@
     token: sessionStorage.getItem('diwan_admin') || '',
     adminUser: sessionStorage.getItem('diwan_admin_user') || '',
     memberName: localStorage.getItem('diwan_member_name') || '',
+    memberIdentity: localStorage.getItem('diwan_member_identity') || '',
     images: [],
     devImgUrl: '',
     annImgUrl: '',
     uploading: 0,
-    endorsements: loadJson('diwan_endorse_v1', {})
+    endorsements: loadJson('diwan_endorse_v1', {}),
+    manualInitiativesCount: Number(localStorage.getItem('diwan_manual_youth_count') || '')
   };
 
   function loadJson(key, fallback) {
@@ -98,6 +100,89 @@
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
+  function ensureYouthIdentityFields() {
+    const form = $('#ideaForm');
+    if (!form || $('#yProposerName')) return;
+
+    const wrap = el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:8px;' },
+      el('input', {
+        id: 'yProposerName',
+        type: 'text',
+        required: true,
+        placeholder: 'الاسم الثلاثي أو الرباعي للمقترِح *',
+        value: isTriOrQuadName(state.memberName) ? state.memberName : ''
+      }),
+      el('select', { id: 'yProposerIdentity', required: true },
+        el('option', { value: '', text: 'تحديد هوية المقترِح *' }),
+        el('option', { value: 'من أبناء العشيرة (سما الروسان)', text: 'من أبناء العشيرة (سما الروسان)' }),
+        el('option', { value: 'مقيم في البلدة', text: 'مقيم في البلدة' }),
+        el('option', { value: 'مغترب من العشيرة', text: 'مغترب من العشيرة' }),
+        el('option', { value: 'متطوع / شريك مجتمعي', text: 'متطوع / شريك مجتمعي' })
+      )
+    );
+    if (state.memberIdentity) {
+      const sel = $('select', wrap);
+      if (sel && Array.from(sel.options).some((o) => o.value === state.memberIdentity)) {
+        sel.value = state.memberIdentity;
+      }
+    }
+    form.prepend(wrap);
+  }
+
+  function ensureManualYouthCounterUi(currentCount) {
+    const pane = $('#pane-youth');
+    if (!pane) return;
+    let box = $('#adminManualYouthBox');
+    if (!box) {
+      box = el('div', { id: 'adminManualYouthBox', class: 'card row', style: 'gap:8px;align-items:center;flex-wrap:wrap;' });
+      const grid = $('#youthGrid');
+      if (grid && grid.parentNode === pane) pane.insertBefore(box, grid);
+      else pane.prepend(box);
+    }
+    if (!state.token) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const input = el('input', {
+      id: 'manualYouthCountInput',
+      type: 'number',
+      min: '0',
+      value: String(Number.isFinite(currentCount) ? currentCount : 0),
+      style: 'width:100px;'
+    });
+    const btn = el('button', {
+      type: 'button',
+      class: 'btn-bronze',
+      text: 'حفظ عدد المبادرات يدوياً'
+    });
+    btn.addEventListener('click', async () => {
+      const count = Number(input.value);
+      if (!Number.isInteger(count) || count < 0) {
+        toast('أدخل رقماً صحيحاً غير سالب.');
+        return;
+      }
+      try {
+        await api('/api/admin/youth/initiatives-count', {
+          method: 'PUT',
+          auth: true,
+          body: { count }
+        });
+      } catch {
+        // fallback محلي إذا لم يكن المسار مفعّلاً في السيرفر
+      }
+      state.manualInitiativesCount = count;
+      localStorage.setItem('diwan_manual_youth_count', String(count));
+      $('#stYouth').textContent = String(count);
+      toast('تم تحديث عداد المبادرات يدوياً: ' + count);
+    });
+    box.replaceChildren(
+      el('strong', { text: 'عداد المبادرات (إدخال يدوي للأدمن):' }),
+      input,
+      btn
+    );
+  }
+
   async function loadStats() {
     try {
       const s = await api('/api/stats');
@@ -106,7 +191,10 @@
       $('#homeDevCount').textContent = s.availableDevices ?? 0;
       $('#stPros').textContent = s.professionals ?? 0;
       $('#stAnn').textContent = s.announcements ?? 0;
-      $('#stYouth').textContent = s.youthInitiatives ?? 0;
+      const manualVal = Number.isFinite(state.manualInitiativesCount) && !Number.isNaN(state.manualInitiativesCount)
+        ? state.manualInitiativesCount
+        : (s.manualYouthInitiatives ?? s.youthInitiatives ?? 0);
+      $('#stYouth').textContent = manualVal;
       $('#notifBadge').textContent = s.unreadNotifications ?? 0;
     } catch { /* تجاهل */ }
   }
@@ -127,8 +215,47 @@
     else if (state.tab === 'devices') { $('#addBtn').textContent = '+ إضافة جهاز طبي'; loadDevices(); }
     else if (state.tab === 'professionals') { $('#addBtn').textContent = '+ إضافة مهني/مشروع'; loadProfessionals(); }
     else if (state.tab === 'diwan') { $('#addBtn').textContent = '+ إضافة إعلان'; loadAnnouncements(); }
-    else if (state.tab === 'youth') { loadYouth(); }
+    else if (state.tab === 'youth') { ensureYouthIdentityFields(); loadYouth(); }
     else { loadStats(); }
+  }
+
+  function navigateToNotificationTarget(notif) {
+    if (!notif) return;
+    const rawTab = notif.targetTab || notif.tab || notif.section || '';
+    const tabMap = {
+      devices: 'devices',
+      bookings: 'devices',
+      youth: 'youth',
+      'youth-initiatives': 'youth',
+      volunteers: 'youth',
+      professionals: 'professionals',
+      diwan: 'diwan',
+      announcements: 'diwan',
+      archive: 'archive'
+    };
+    const targetTab = tabMap[rawTab] || (PANES.includes(rawTab) ? rawTab : 'home');
+    const domId = notif.targetDomId || notif.target_dom_id || notif.domId || '';
+    const refCode = notif.ref_code || notif.refCode || '';
+
+    const dlg = $('#notifDlg');
+    if (dlg?.open) dlg.close();
+
+    switchTab(targetTab);
+
+    setTimeout(() => {
+      let target = domId ? document.getElementById(domId) : null;
+      if (!target && refCode) {
+        const refBtn = Array.from(document.querySelectorAll('.ref')).find((b) => b.textContent.trim() === refCode);
+        target = refBtn?.closest('.card') || null;
+      }
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const prevOutline = target.style.outline;
+        target.style.outline = '3px solid #8b5e34';
+        target.style.transition = 'outline 0.25s ease';
+        setTimeout(() => { target.style.outline = prevOutline; }, 2600);
+      }
+    }, 280);
   }
 
   document.querySelector('.nav-tabs').addEventListener('click', (e) => {
@@ -153,7 +280,7 @@
     try {
       const { items = [] } = await api('/api/announcements');
       $('#annStatus').textContent = items.length ? items.length + ' منشور/إعلان' : 'لا توجد مناسبات أو إعلانات حاليًا.';
-      $('#annGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+      $('#annGrid').replaceChildren(...items.map((it) => el('article', { class: 'card', id: 'ann-card-' + it.id },
         it.image_url ? el('img', { src: cld(it.image_url, 600), alt: it.title, loading: 'lazy' }) : null,
         el('div', { class: 'row between' },
           el('span', { class: 'badge', text: it.event_date || 'إعلان' }),
@@ -184,7 +311,7 @@
       $('#devStatus').textContent = filtered.length ? filtered.length + ' جهاز' : 'لا توجد أجهزة طبية مطابقة.';
       $('#devGrid').replaceChildren(...filtered.map((it) => {
         const availText = it.availability === 'available' ? 'متاح' : it.availability === 'reserved' ? 'محجوز (مهلة 24 ساعة)' : 'مُعار';
-        return el('article', { class: 'card' },
+        return el('article', { class: 'card', id: 'device-card-' + it.id },
           it.image_url ? el('img', { src: cld(it.image_url, 600), alt: it.device_name, loading: 'lazy' }) : null,
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: availText }),
@@ -231,7 +358,7 @@
     try {
       const { items = [] } = await api('/api/professionals?' + qs);
       $('#proStatus').textContent = items.length ? items.length + ' سجل' : 'لا توجد نتائج مطابقة.';
-      $('#proGrid').replaceChildren(...items.map((it) => el('article', { class: 'card' },
+      $('#proGrid').replaceChildren(...items.map((it) => el('article', { class: 'card', id: 'pro-card-' + it.id },
         el('div', { class: 'row between' },
           el('span', { class: 'badge', text: it.service_type === 'home_business' ? 'مشروع بيتي' : 'مهني' }),
           el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
@@ -255,23 +382,50 @@
 
   async function loadYouth() {
     try {
-      const { items = [] } = await api('/api/youth-initiatives');
-      $('#stYouth').textContent = items.length;
+      const res = await api('/api/youth-initiatives');
+      const items = res.items || [];
+      const manualCount = res.manualInitiativesCount ?? state.manualInitiativesCount;
+      if (Number.isFinite(manualCount) && !Number.isNaN(manualCount)) {
+        state.manualInitiativesCount = Number(manualCount);
+        $('#stYouth').textContent = String(state.manualInitiativesCount);
+      } else {
+        $('#stYouth').textContent = String(items.length);
+      }
+      ensureManualYouthCounterUi(state.manualInitiativesCount);
+
       $('#youthGrid').replaceChildren(...items.map((it) => {
         const key = String(it.id);
-        const endorsed = Boolean(state.endorsements[key]);
-        return el('article', { class: 'card' },
+        const localEndorse = state.endorsements[key];
+        const serverEndorsers = Array.isArray(it.endorsements) ? it.endorsements : [];
+        const endorsers = serverEndorsers.length
+          ? serverEndorsers
+          : (localEndorse && typeof localEndorse === 'object' ? [localEndorse] : []);
+        const endorsed = Boolean(localEndorse);
+        const proposer = it.proposer_name || it.member_name || 'غير محدد';
+        const identity = it.proposer_identity || it.member_identity || 'غير محددة';
+
+        return el('article', { class: 'card', id: 'youth-idea-' + it.id },
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: it.pillar || 'مبادرة' }),
-            el('span', { class: 'badge', text: 'تأييد: ' + (it.votes || 0) })),
+            el('span', { class: 'badge', text: 'تأييد: ' + (endorsers.length || it.votes || 0) })),
           el('h3', { text: it.title }),
+          el('div', { class: 'muted', text: 'المقترِح: ' + proposer + ' • الهوية: ' + identity }),
           it.summary ? el('p', { text: it.summary }) : null,
+          el('div', { class: 'muted', text: 'المؤيِّدون:' },
+            el('ul', { style: 'margin:4px 0 8px 18px;' },
+              ...(endorsers.length
+                ? endorsers.map((e) => el('li', {
+                    text: (e.supporter_name || e.name || 'مؤيّد') + ' — ' + (e.supporter_identity || e.identity || 'هوية غير محددة')
+                  }))
+                : [el('li', { text: 'لا يوجد مؤيِّدون مسجّلون بعد.' })])
+            )
+          ),
           el('div', { class: 'row' },
             el('button', {
               class: endorsed ? 'btn-bronze' : 'btn-outline',
               type: 'button',
               dataset: { act: 'endorse', id: it.id },
-              text: endorsed ? '✓ مؤيّد (إلغاء)' : '👍 تأييد'
+              text: endorsed ? '✓ مؤيّد (إلغاء)' : '👍 تأييد (باسم وهوية)'
             }),
             state.token ? el('button', {
               class: 'btn-outline', type: 'button',
@@ -286,6 +440,17 @@
 
   $('#ideaForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    ensureYouthIdentityFields();
+    const proposerName = ($('#yProposerName')?.value || state.memberName || '').trim().replace(/\s+/g, ' ');
+    const proposerIdentity = ($('#yProposerIdentity')?.value || '').trim();
+    if (!isTriOrQuadName(proposerName)) {
+      toast('يرجى إدخال الاسم الثلاثي أو الرباعي للمقترِح.');
+      return;
+    }
+    if (!proposerIdentity) {
+      toast('يرجى تحديد هوية المقترِح.');
+      return;
+    }
     try {
       const rec = await api('/api/youth-initiatives', {
         method: 'POST',
@@ -293,11 +458,19 @@
           title: $('#yTitle').value.trim(),
           pillar: $('#yPillar').value,
           summary: $('#ySummary').value.trim(),
-          member_name: state.memberName || 'زائر'
+          member_name: proposerName,
+          proposer_name: proposerName,
+          proposer_identity: proposerIdentity
         }
       });
+      state.memberName = proposerName;
+      state.memberIdentity = proposerIdentity;
+      localStorage.setItem('diwan_member_name', proposerName);
+      localStorage.setItem('diwan_member_identity', proposerIdentity);
       $('#ideaForm').reset();
-      toast('تم إرسال الفكرة وإشعار الأدمن: ' + rec.ref_code);
+      $('#yProposerName').value = proposerName;
+      $('#yProposerIdentity').value = proposerIdentity;
+      toast('تم إرسال الفكرة وإشعار الأدمن: ' + (rec.ref_code || ''));
       loadStats();
       loadYouth();
     } catch (ex) { toast(ex.message); }
@@ -362,7 +535,7 @@
           : ((!isImg && YT_ID.test(it.youtube_id || ''))
             ? el('a', { href: 'https://www.youtube.com/watch?v=' + it.youtube_id, target: '_blank', rel: 'noopener noreferrer', text: '▶ مشاهدة على يوتيوب' })
             : null);
-        return el('article', { class: 'card' },
+        return el('article', { class: 'card', id: 'archive-card-' + it.id },
           media,
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: it.kind || 'أرشيف' }),
@@ -411,11 +584,33 @@
       } else if (act === 'endorse') {
         const key = String(t.dataset.id);
         const already = Boolean(state.endorsements[key]);
-        state.endorsements[key] = !already;
+        if (already) {
+          delete state.endorsements[key];
+          saveJson('diwan_endorse_v1', state.endorsements);
+          await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/vote', {
+            method: 'POST', body: { delta: -1 }
+          }).catch(() => {});
+          loadYouth();
+          return;
+        }
+        const supporterName = (prompt('أدخل الاسم الثلاثي أو الرباعي للمؤيِّد:', state.memberName || '') || '').trim().replace(/\s+/g, ' ');
+        if (!isTriOrQuadName(supporterName)) {
+          toast('يرجى إدخال الاسم الثلاثي أو الرباعي للمؤيِّد.');
+          return;
+        }
+        const supporterIdentity = (prompt('أدخل هوية المؤيِّد (مثال: من أبناء العشيرة / مقيم / مغترب):', state.memberIdentity || 'من أبناء العشيرة (سما الروسان)') || '').trim();
+        if (!supporterIdentity) {
+          toast('يرجى تحديد هوية المؤيِّد.');
+          return;
+        }
+        state.endorsements[key] = { supporter_name: supporterName, supporter_identity: supporterIdentity };
         saveJson('diwan_endorse_v1', state.endorsements);
-        await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/vote', {
-          method: 'POST', body: { delta: already ? -1 : 1 }
-        }).catch(() => {});
+        await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/endorse', {
+          method: 'POST',
+          body: { supporterName, supporterIdentity }
+        }).catch(() => api('/api/youth-initiatives/' + encodeURIComponent(key) + '/vote', {
+          method: 'POST', body: { delta: 1, supporter_name: supporterName, supporter_identity: supporterIdentity }
+        }).catch(() => {}));
         loadYouth();
       } else if (act === 'reserve') {
         if (!state.memberName || !isTriOrQuadName(state.memberName)) {
@@ -479,6 +674,8 @@
     $('#memberBtn').hidden = hasMember || isAdmin;
     $('#memberLogoutBtn').hidden = !hasMember || isAdmin;
     if (hasMember && !$('#volName').value) $('#volName').value = state.memberName;
+    ensureYouthIdentityFields();
+    ensureManualYouthCounterUi(state.manualInitiativesCount);
     switchTab(state.tab);
   }
 
@@ -556,13 +753,17 @@
         $('#notifList').replaceChildren(el('p', { class: 'muted', text: 'لا توجد طلبات أو إشعارات بعد.' }));
         return;
       }
-      $('#notifList').replaceChildren(...items.map((n) => el('div', { class: 'card' },
-        el('div', { class: 'row between' },
-          el('strong', { text: n.title }),
-          el('span', { class: 'badge', text: n.is_read ? 'مقروء' : 'جديد' })),
-        el('p', { text: n.details }),
-        el('div', { class: 'muted', text: fmtDate(n.created_at) })
-      )));
+      $('#notifList').replaceChildren(...items.map((n) => {
+        const card = el('div', { class: 'card', style: 'cursor:pointer;' },
+          el('div', { class: 'row between' },
+            el('strong', { text: n.title }),
+            el('span', { class: 'badge', text: n.is_read ? 'مقروء' : 'جديد' })),
+          el('p', { text: n.details }),
+          el('div', { class: 'muted', text: fmtDate(n.created_at) })
+        );
+        card.addEventListener('click', () => navigateToNotificationTarget(n));
+        return card;
+      }));
     } catch (ex) { $('#notifList').replaceChildren(el('p', { class: 'err', text: ex.message })); }
   });
 
