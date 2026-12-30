@@ -45,15 +45,22 @@ function isValidTriOrQuadName(name) {
   return parts.length >= 3 && parts.length <= 5;
 }
 
+function normalizeNameKey(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function timingSafeEqualStr(aStr, bStr) {
+  const a = Buffer.from(String(aStr || ''));
+  const b = Buffer.from(String(bStr || ''));
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function isAdminAuth(req) {
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 8) return false;
   const auth = req.get('authorization') || '';
   const m = auth.match(/^Bearer\s+(.+)$/i);
   if (!m) return false;
-  const provided = m[1].trim();
-  const a = Buffer.from(provided);
-  const b = Buffer.from(ADMIN_TOKEN);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return timingSafeEqualStr(m[1].trim(), ADMIN_TOKEN);
 }
 
 function requireAdmin(req, res, next) {
@@ -149,7 +156,7 @@ async function initDb() {
       id BIGSERIAL PRIMARY KEY,
       ref_code TEXT UNIQUE NOT NULL,
       title TEXT NOT NULL,
-      pillar TEXT DEFAULT 'heritage_pitch',
+      pillar TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'active',
       summary TEXT DEFAULT '',
       proposer_name TEXT DEFAULT '',
@@ -165,10 +172,23 @@ async function initDb() {
       id BIGSERIAL PRIMARY KEY,
       initiative_id BIGINT NOT NULL REFERENCES youth_initiatives(id) ON DELETE CASCADE,
       supporter_name TEXT NOT NULL,
-      supporter_identity TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (initiative_id, supporter_name)
+      supporter_key TEXT NOT NULL DEFAULT '',
+      voter_fingerprint TEXT NOT NULL DEFAULT '',
+      supporter_identity TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE youth_endorsements ADD COLUMN IF NOT EXISTS supporter_key TEXT NOT NULL DEFAULT '';
+    ALTER TABLE youth_endorsements ADD COLUMN IF NOT EXISTS voter_fingerprint TEXT NOT NULL DEFAULT '';
+    ALTER TABLE youth_endorsements ALTER COLUMN supporter_identity SET DEFAULT '';
+
+    CREATE UNIQUE INDEX IF NOT EXISTS youth_endorsements_unique_name
+      ON youth_endorsements (initiative_id, supporter_key)
+      WHERE supporter_key <> '';
+
+    CREATE UNIQUE INDEX IF NOT EXISTS youth_endorsements_unique_fp
+      ON youth_endorsements (initiative_id, voter_fingerprint)
+      WHERE voter_fingerprint <> '';
 
     CREATE TABLE IF NOT EXISTS youth_settings (
       id INT PRIMARY KEY DEFAULT 1,
@@ -253,14 +273,12 @@ app.get('/api/config', (_req, res) => {
 
 app.post('/api/admin/login', (req, res) => {
   const user = String(req.body?.username || '').trim();
-  const pass = String(req.body?.password || '').trim();
+  const pass = String(req.body?.password ?? req.body?.token ?? '').trim();
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 8) {
     return res.status(503).json({ error: 'ADMIN_TOKEN غير مضبوط على السيرفر.' });
   }
   const userOk = user.toLowerCase() === ADMIN_USERNAME.toLowerCase();
-  const a = Buffer.from(pass);
-  const b = Buffer.from(ADMIN_TOKEN);
-  const passOk = a.length === b.length && crypto.timingSafeEqual(a, b);
+  const passOk = timingSafeEqualStr(pass, ADMIN_TOKEN);
   if (!userOk || !passOk) {
     return res.status(401).json({ error: 'اسم المستخدم أو كلمة سر الأدمن غير صحيحة.' });
   }
@@ -274,11 +292,11 @@ app.get('/api/admin/check', requireAdmin, (_req, res) => {
 app.post('/api/members/identify', async (req, res) => {
   const fullName = String(req.body?.full_name || '').trim().replace(/\s+/g, ' ');
   if (!isValidTriOrQuadName(fullName)) {
-    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي (3 إلى 4 كلمات).' });
+    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي (3 إلى 5 كلمات).' });
   }
 
   if (pool) {
-    const key = fullName.toLowerCase();
+    const key = normalizeNameKey(fullName);
     await pool.query(
       `INSERT INTO members (username, display_name)
        VALUES ($1, $2)
@@ -575,7 +593,6 @@ app.get('/api/youth-initiatives', async (_req, res) => {
             json_build_object(
               'id', e.id,
               'supporter_name', e.supporter_name,
-              'supporter_identity', e.supporter_identity,
               'created_at', e.created_at
             )
             ORDER BY e.created_at ASC
@@ -600,25 +617,19 @@ app.post('/api/youth-initiatives', async (req, res) => {
   if (!title) return res.status(400).json({ error: 'عنوان المبادرة مطلوب.' });
 
   const proposerName = String(req.body?.proposer_name || req.body?.member_name || '').trim().replace(/\s+/g, ' ');
-  const proposerIdentity = String(req.body?.proposer_identity || '').trim();
   if (!isValidTriOrQuadName(proposerName)) {
     return res.status(400).json({ error: 'الاسم الثلاثي أو الرباعي للمقترِح إلزامي.' });
-  }
-  if (!proposerIdentity) {
-    return res.status(400).json({ error: 'تحديد هوية المقترِح إلزامي.' });
   }
 
   const refCode = makeRef('SR-YTH');
   const r = await pool.query(
     `INSERT INTO youth_initiatives (ref_code, title, pillar, status, summary, proposer_name, proposer_identity, votes)
-     VALUES ($1, $2, $3, 'active', $4, $5, $6, 0) RETURNING *`,
+     VALUES ($1, $2, '', 'active', $3, $4, '', 0) RETURNING *`,
     [
       refCode,
       title,
-      String(req.body?.pillar || 'heritage_pitch').trim(),
       String(req.body?.summary || '').trim(),
-      proposerName,
-      proposerIdentity
+      proposerName
     ]
   );
 
@@ -626,7 +637,7 @@ app.post('/api/youth-initiatives', async (req, res) => {
   await createNotification({
     kind: 'youth_idea',
     title: `مبادرة جديدة: ${title}`,
-    details: `المقترِح: ${proposerName} (${proposerIdentity}) — ${String(req.body?.summary || '').trim() || 'بدون وصف إضافي.'}`,
+    details: `المقترِح: ${proposerName} — ${String(req.body?.summary || '').trim() || 'بدون وصف إضافي.'}`,
     memberName: proposerName,
     targetTab: 'youth',
     targetDomId: `youth-idea-${created.id}`,
@@ -639,21 +650,37 @@ app.post('/api/youth-initiatives', async (req, res) => {
 app.post('/api/youth-initiatives/:id/endorse', async (req, res) => {
   if (!pool) return res.status(503).json({ error: 'قاعدة البيانات غير متصلة.' });
   const supporterName = String(req.body?.supporterName || req.body?.supporter_name || '').trim().replace(/\s+/g, ' ');
-  const supporterIdentity = String(req.body?.supporterIdentity || req.body?.supporter_identity || '').trim();
   if (!isValidTriOrQuadName(supporterName)) {
-    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي للمؤيِّد.' });
-  }
-  if (!supporterIdentity) {
-    return res.status(400).json({ error: 'يرجى تحديد هوية المؤيِّد.' });
+    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي لتوضيح هوية المؤيِّد.' });
   }
 
-  await pool.query(
-    `INSERT INTO youth_endorsements (initiative_id, supporter_name, supporter_identity)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (initiative_id, supporter_name)
-     DO UPDATE SET supporter_identity = EXCLUDED.supporter_identity`,
-    [req.params.id, supporterName, supporterIdentity]
+  const supporterKey = normalizeNameKey(supporterName);
+  const voterFp = String(req.body?.voterFingerprint || req.body?.voter_fingerprint || '').trim().slice(0, 120);
+
+  const existing = await pool.query(
+    `SELECT id FROM youth_endorsements
+     WHERE initiative_id = $1
+       AND (supporter_key = $2 OR ($3 <> '' AND voter_fingerprint = $3))
+     LIMIT 1`,
+    [req.params.id, supporterKey, voterFp]
   );
+
+  if (existing.rows.length) {
+    return res.status(409).json({ error: 'تم تسجيل تأييد هذا الاسم أو من هذا الجهاز مسبقاً لهذه المبادرة.' });
+  }
+
+  try {
+    await pool.query(
+      `INSERT INTO youth_endorsements (initiative_id, supporter_name, supporter_key, voter_fingerprint, supporter_identity)
+       VALUES ($1, $2, $3, $4, '')`,
+      [req.params.id, supporterName, supporterKey, voterFp]
+    );
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'تم تسجيل تأييد هذا الاسم أو من هذا الجهاز مسبقاً لهذه المبادرة.' });
+    }
+    throw err;
+  }
 
   const countRes = await pool.query(
     `UPDATE youth_initiatives
@@ -664,7 +691,7 @@ app.post('/api/youth-initiatives/:id/endorse', async (req, res) => {
   );
 
   const listRes = await pool.query(
-    `SELECT id, supporter_name, supporter_identity, created_at
+    `SELECT id, supporter_name, created_at
      FROM youth_endorsements
      WHERE initiative_id = $1
      ORDER BY created_at ASC`,
@@ -681,11 +708,24 @@ app.post('/api/youth-initiatives/:id/endorse', async (req, res) => {
 app.post('/api/youth-initiatives/:id/vote', async (req, res) => {
   if (!pool) return res.status(503).json({ error: 'قاعدة البيانات غير متصلة.' });
   const delta = Number(req.body?.delta) === -1 ? -1 : 1;
-  if (delta === -1 && req.body?.supporter_name) {
-    await pool.query(
-      'DELETE FROM youth_endorsements WHERE initiative_id = $1 AND supporter_name = $2',
-      [req.params.id, String(req.body.supporter_name).trim()]
+  if (delta === -1) {
+    const supporterKey = normalizeNameKey(req.body?.supporter_name || '');
+    const voterFp = String(req.body?.voter_fingerprint || '').trim().slice(0, 120);
+    if (supporterKey || voterFp) {
+      await pool.query(
+        `DELETE FROM youth_endorsements
+         WHERE initiative_id = $1
+           AND (($2 <> '' AND supporter_key = $2) OR ($3 <> '' AND voter_fingerprint = $3))`,
+        [req.params.id, supporterKey, voterFp]
+      );
+    }
+    const cnt = await pool.query(
+      `UPDATE youth_initiatives
+       SET votes = (SELECT COUNT(*)::int FROM youth_endorsements WHERE initiative_id = $1)
+       WHERE id = $1 RETURNING *`,
+      [req.params.id]
     );
+    return res.json(cnt.rows[0] || null);
   }
   const r = await pool.query(
     `UPDATE youth_initiatives SET votes = GREATEST(0, votes + $1) WHERE id = $2 RETURNING *`,
