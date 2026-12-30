@@ -271,7 +271,6 @@ app.get('/api/admin/check', requireAdmin, (_req, res) => {
   res.json({ ok: true, username: ADMIN_USERNAME });
 });
 
-/* ---------- هوية الزائر بالاسم الثلاثي أو الرباعي فقط ---------- */
 app.post('/api/members/identify', async (req, res) => {
   const fullName = String(req.body?.full_name || '').trim().replace(/\s+/g, ' ');
   if (!isValidTriOrQuadName(fullName)) {
