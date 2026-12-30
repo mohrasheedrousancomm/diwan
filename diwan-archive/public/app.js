@@ -148,7 +148,7 @@
       id: 'manualYouthCountInput',
       type: 'number',
       min: '0',
-      value: String(Number.isFinite(currentCount) ? currentCount : 0),
+      value: String(Number.isFinite(currentCount) && !Number.isNaN(currentCount) ? currentCount : 0),
       style: 'width:100px;'
     });
     const btn = el('button', {
@@ -168,9 +168,7 @@
           auth: true,
           body: { count }
         });
-      } catch {
-        // fallback محلي إذا لم يكن المسار مفعّلاً في السيرفر
-      }
+      } catch { /* fallback محلي */ }
       state.manualInitiativesCount = count;
       localStorage.setItem('diwan_manual_youth_count', String(count));
       $('#stYouth').textContent = String(count);
@@ -221,7 +219,7 @@
 
   function navigateToNotificationTarget(notif) {
     if (!notif) return;
-    const rawTab = notif.targetTab || notif.tab || notif.section || '';
+    const rawTab = notif.target_tab || notif.targetTab || notif.tab || notif.section || '';
     const tabMap = {
       devices: 'devices',
       bookings: 'devices',
@@ -234,7 +232,7 @@
       archive: 'archive'
     };
     const targetTab = tabMap[rawTab] || (PANES.includes(rawTab) ? rawTab : 'home');
-    const domId = notif.targetDomId || notif.target_dom_id || notif.domId || '';
+    const domId = notif.target_dom_id || notif.targetDomId || notif.domId || '';
     const refCode = notif.ref_code || notif.refCode || '';
 
     const dlg = $('#notifDlg');
