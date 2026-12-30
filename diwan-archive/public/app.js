@@ -10,6 +10,16 @@
     return parts.length >= 3 && parts.length <= 5;
   };
 
+  function getVoterFingerprint() {
+    const key = 'diwan_voter_fp_v1';
+    let fp = localStorage.getItem(key) || '';
+    if (!fp) {
+      fp = (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
+      try { localStorage.setItem(key, fp); } catch { /* تجاهل */ }
+    }
+    return fp;
+  }
+
   const state = {
     tab: 'home',
     archiveKind: '',
@@ -21,7 +31,7 @@
     token: sessionStorage.getItem('diwan_admin') || '',
     adminUser: sessionStorage.getItem('diwan_admin_user') || '',
     memberName: localStorage.getItem('diwan_member_name') || '',
-    memberIdentity: localStorage.getItem('diwan_member_identity') || '',
+    voterFp: getVoterFingerprint(),
     images: [],
     devImgUrl: '',
     annImgUrl: '',
@@ -99,35 +109,6 @@
     const d = new Date(iso);
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
-
-  function ensureYouthIdentityFields() {
-    const form = $('#ideaForm');
-    if (!form || $('#yProposerName')) return;
-
-    const wrap = el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:8px;' },
-      el('input', {
-        id: 'yProposerName',
-        type: 'text',
-        required: true,
-        placeholder: 'الاسم الثلاثي أو الرباعي للمقترِح *',
-        value: isTriOrQuadName(state.memberName) ? state.memberName : ''
-      }),
-      el('select', { id: 'yProposerIdentity', required: true },
-        el('option', { value: '', text: 'تحديد هوية المقترِح *' }),
-        el('option', { value: 'من أبناء العشيرة (سما الروسان)', text: 'من أبناء العشيرة (سما الروسان)' }),
-        el('option', { value: 'مقيم في البلدة', text: 'مقيم في البلدة' }),
-        el('option', { value: 'مغترب من العشيرة', text: 'مغترب من العشيرة' }),
-        el('option', { value: 'متطوع / شريك مجتمعي', text: 'متطوع / شريك مجتمعي' })
-      )
-    );
-    if (state.memberIdentity) {
-      const sel = $('select', wrap);
-      if (sel && Array.from(sel.options).some((o) => o.value === state.memberIdentity)) {
-        sel.value = state.memberIdentity;
-      }
-    }
-    form.prepend(wrap);
-  }
 
   function ensureManualYouthCounterUi(currentCount) {
     const pane = $('#pane-youth');
@@ -213,7 +194,7 @@
     else if (state.tab === 'devices') { $('#addBtn').textContent = '+ إضافة جهاز طبي'; loadDevices(); }
     else if (state.tab === 'professionals') { $('#addBtn').textContent = '+ إضافة مهني/مشروع'; loadProfessionals(); }
     else if (state.tab === 'diwan') { $('#addBtn').textContent = '+ إضافة إعلان'; loadAnnouncements(); }
-    else if (state.tab === 'youth') { ensureYouthIdentityFields(); loadYouth(); }
+    else if (state.tab === 'youth') { loadYouth(); }
     else { loadStats(); }
   }
 
@@ -395,26 +376,21 @@
         const key = String(it.id);
         const localEndorse = state.endorsements[key];
         const serverEndorsers = Array.isArray(it.endorsements) ? it.endorsements : [];
-        const endorsers = serverEndorsers.length
-          ? serverEndorsers
-          : (localEndorse && typeof localEndorse === 'object' ? [localEndorse] : []);
+        const endorsers = serverEndorsers.length ? serverEndorsers : [];
         const endorsed = Boolean(localEndorse);
         const proposer = it.proposer_name || it.member_name || 'غير محدد';
-        const identity = it.proposer_identity || it.member_identity || 'غير محددة';
 
         return el('article', { class: 'card', id: 'youth-idea-' + it.id },
           el('div', { class: 'row between' },
-            el('span', { class: 'badge', text: it.pillar || 'مبادرة' }),
+            el('span', { class: 'badge', text: it.ref_code || 'مبادرة' }),
             el('span', { class: 'badge', text: 'تأييد: ' + (endorsers.length || it.votes || 0) })),
           el('h3', { text: it.title }),
-          el('div', { class: 'muted', text: 'المقترِح: ' + proposer + ' • الهوية: ' + identity }),
+          el('div', { class: 'muted', text: 'المقترِح: ' + proposer }),
           it.summary ? el('p', { text: it.summary }) : null,
-          el('div', { class: 'muted', text: 'المؤيِّدون:' },
+          el('div', { class: 'muted', text: 'المؤيِّدون (بالاسم الثلاثي أو الرباعي):' },
             el('ul', { style: 'margin:4px 0 8px 18px;' },
               ...(endorsers.length
-                ? endorsers.map((e) => el('li', {
-                    text: (e.supporter_name || e.name || 'مؤيّد') + ' — ' + (e.supporter_identity || e.identity || 'هوية غير محددة')
-                  }))
+                ? endorsers.map((e) => el('li', { text: e.supporter_name || e.name || 'مؤيّد' }))
                 : [el('li', { text: 'لا يوجد مؤيِّدون مسجّلون بعد.' })])
             )
           ),
@@ -423,7 +399,7 @@
               class: endorsed ? 'btn-bronze' : 'btn-outline',
               type: 'button',
               dataset: { act: 'endorse', id: it.id },
-              text: endorsed ? '✓ مؤيّد (إلغاء)' : '👍 تأييد (باسم وهوية)'
+              text: endorsed ? '✓ مؤيّد (إلغاء)' : '👍 تأييد (الاسم الثلاثي أو الرباعي)'
             }),
             state.token ? el('button', {
               class: 'btn-outline', type: 'button',
@@ -438,15 +414,9 @@
 
   $('#ideaForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    ensureYouthIdentityFields();
     const proposerName = ($('#yProposerName')?.value || state.memberName || '').trim().replace(/\s+/g, ' ');
-    const proposerIdentity = ($('#yProposerIdentity')?.value || '').trim();
     if (!isTriOrQuadName(proposerName)) {
       toast('يرجى إدخال الاسم الثلاثي أو الرباعي للمقترِح.');
-      return;
-    }
-    if (!proposerIdentity) {
-      toast('يرجى تحديد هوية المقترِح.');
       return;
     }
     try {
@@ -454,20 +424,15 @@
         method: 'POST',
         body: {
           title: $('#yTitle').value.trim(),
-          pillar: $('#yPillar').value,
           summary: $('#ySummary').value.trim(),
           member_name: proposerName,
-          proposer_name: proposerName,
-          proposer_identity: proposerIdentity
+          proposer_name: proposerName
         }
       });
       state.memberName = proposerName;
-      state.memberIdentity = proposerIdentity;
       localStorage.setItem('diwan_member_name', proposerName);
-      localStorage.setItem('diwan_member_identity', proposerIdentity);
       $('#ideaForm').reset();
       $('#yProposerName').value = proposerName;
-      $('#yProposerIdentity').value = proposerIdentity;
       toast('تم إرسال الفكرة وإشعار الأدمن: ' + (rec.ref_code || ''));
       loadStats();
       loadYouth();
@@ -486,7 +451,7 @@
         method: 'POST',
         body: {
           full_name: fullName,
-          field: $('#volField').value,
+          field: $('#volField').value.trim(),
           skills: $('#volSkills').value.trim()
         }
       });
@@ -583,33 +548,33 @@
         const key = String(t.dataset.id);
         const already = Boolean(state.endorsements[key]);
         if (already) {
+          const prevName = state.endorsements[key]?.supporter_name || state.memberName || '';
           delete state.endorsements[key];
           saveJson('diwan_endorse_v1', state.endorsements);
           await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/vote', {
-            method: 'POST', body: { delta: -1 }
+            method: 'POST', body: { delta: -1, supporter_name: prevName, voter_fingerprint: state.voterFp }
           }).catch(() => {});
           loadYouth();
           return;
         }
-        const supporterName = (prompt('أدخل الاسم الثلاثي أو الرباعي للمؤيِّد:', state.memberName || '') || '').trim().replace(/\s+/g, ' ');
+        const supporterName = (prompt('توضيح هوية المؤيِّد — أدخل الاسم الثلاثي أو الرباعي:', state.memberName || '') || '').trim().replace(/\s+/g, ' ');
         if (!isTriOrQuadName(supporterName)) {
-          toast('يرجى إدخال الاسم الثلاثي أو الرباعي للمؤيِّد.');
+          toast('يرجى إدخال الاسم الثلاثي أو الرباعي لتوضيح هوية المؤيِّد.');
           return;
         }
-        const supporterIdentity = (prompt('أدخل هوية المؤيِّد (مثال: من أبناء العشيرة / مقيم / مغترب):', state.memberIdentity || 'من أبناء العشيرة (سما الروسان)') || '').trim();
-        if (!supporterIdentity) {
-          toast('يرجى تحديد هوية المؤيِّد.');
-          return;
+        try {
+          await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/endorse', {
+            method: 'POST',
+            body: { supporterName, voterFingerprint: state.voterFp }
+          });
+          state.endorsements[key] = { supporter_name: supporterName };
+          saveJson('diwan_endorse_v1', state.endorsements);
+          toast('تم تسجيل تأييدك.');
+          loadYouth();
+        } catch (ex) {
+          toast(ex.message);
+          loadYouth();
         }
-        state.endorsements[key] = { supporter_name: supporterName, supporter_identity: supporterIdentity };
-        saveJson('diwan_endorse_v1', state.endorsements);
-        await api('/api/youth-initiatives/' + encodeURIComponent(key) + '/endorse', {
-          method: 'POST',
-          body: { supporterName, supporterIdentity }
-        }).catch(() => api('/api/youth-initiatives/' + encodeURIComponent(key) + '/vote', {
-          method: 'POST', body: { delta: 1, supporter_name: supporterName, supporter_identity: supporterIdentity }
-        }).catch(() => {}));
-        loadYouth();
       } else if (act === 'reserve') {
         if (!state.memberName || !isTriOrQuadName(state.memberName)) {
           toast('أدخل الاسم الثلاثي أو الرباعي أولاً لحجز الجهاز.');
@@ -672,7 +637,7 @@
     $('#memberBtn').hidden = hasMember || isAdmin;
     $('#memberLogoutBtn').hidden = !hasMember || isAdmin;
     if (hasMember && !$('#volName').value) $('#volName').value = state.memberName;
-    ensureYouthIdentityFields();
+    if (hasMember && !$('#yProposerName').value) $('#yProposerName').value = state.memberName;
     ensureManualYouthCounterUi(state.manualInitiativesCount);
     switchTab(state.tab);
   }
@@ -695,7 +660,7 @@
     e.preventDefault();
     const fullName = $('#memName').value.trim().replace(/\s+/g, ' ');
     if (!isTriOrQuadName(fullName)) {
-      $('#memberErr').textContent = 'يرجى إدخال الاسم الثلاثي أو الرباعي (3 إلى 4 كلمات).';
+      $('#memberErr').textContent = 'يرجى إدخال الاسم الثلاثي أو الرباعي (3 إلى 5 كلمات).';
       return;
     }
     $('#memberErr').textContent = '';
@@ -707,10 +672,19 @@
     syncUI();
   });
 
+  $('#togglePassBtn').addEventListener('click', () => {
+    const inp = $('#tokenInput');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('#togglePassBtn').textContent = show ? '🙈' : '👁️';
+  });
+
   $('#adminBtn').addEventListener('click', () => {
     $('#loginErr').textContent = '';
     $('#adminUserInput').value = state.adminUser || '';
     $('#tokenInput').value = '';
+    $('#tokenInput').type = 'password';
+    $('#togglePassBtn').textContent = '👁️';
     $('#loginDlg').showModal();
   });
 
@@ -725,21 +699,34 @@
 
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = $('#loginSubmitBtn');
+    const username = $('#adminUserInput').value.trim();
+    const password = $('#tokenInput').value.trim();
+    if (!username || !password) {
+      $('#loginErr').textContent = 'يرجى إدخال اسم المستخدم وكلمة السر.';
+      return;
+    }
+    btn.disabled = true;
     $('#loginErr').textContent = 'جارٍ التحقق…';
     try {
       const r = await api('/api/admin/login', {
         method: 'POST',
-        body: { username: $('#adminUserInput').value.trim(), password: $('#tokenInput').value.trim() }
+        body: { username, password, token: password }
       });
       state.token = r.token;
       state.adminUser = r.username;
       sessionStorage.setItem('diwan_admin', r.token);
       sessionStorage.setItem('diwan_admin_user', r.username);
+      $('#loginErr').textContent = '';
       $('#loginDlg').close();
       toast('تم الدخول كأدمن.');
-      loadStats();
+      await loadStats();
       syncUI();
-    } catch (ex) { $('#loginErr').textContent = ex.message; }
+    } catch (ex) {
+      $('#loginErr').textContent = ex.message || 'تعذّر تسجيل الدخول.';
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   $('#notifBtn').addEventListener('click', async () => {
