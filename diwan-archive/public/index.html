@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=8">
+  <link rel="stylesheet" href="/style.css?v=9">
 </head>
 <body>
   <header class="hero">
@@ -147,15 +147,10 @@
       <h3 class="sub-heading">💡 أفكار ومبادرات التجمع (تصويت وتأييد)</h3>
       <form id="ideaForm" class="form-card stack">
         <h4>اقترح فكرة أو مبادرة جديدة</h4>
+        <label for="yProposerName">الاسم الثلاثي أو الرباعي للمقترِح *</label>
+        <input id="yProposerName" required placeholder="مثال: محمد رشيد أحمد الروسان">
         <label for="yTitle">عنوان الفكرة أو المبادرة</label>
         <input id="yTitle" maxlength="180" required placeholder="عنوان الفكرة أو المبادرة…">
-        <label for="yPillar">المحور</label>
-        <select id="yPillar">
-          <option value="heritage_pitch">مبادرة التراث</option>
-          <option value="student_fund">صندوق الطلبة</option>
-          <option value="tree_planting">التشجير</option>
-          <option value="survey">مسح واستبيان</option>
-        </select>
         <label for="ySummary">وصف مختصر للفكرة</label>
         <textarea id="ySummary" rows="3" placeholder="اشرح الفكرة وكيف تفيد التجمع أو البلدة…"></textarea>
         <button class="btn-bronze" type="submit">اقترح فكرة</button>
@@ -166,13 +161,8 @@
         <h4>🙋 انضم كمتطوع في التجمع</h4>
         <label for="volName">الاسم الثلاثي أو الرباعي</label>
         <input id="volName" placeholder="مثال: محمد رشيد أحمد الروسان" required>
-        <label for="volField">المجال المفضل</label>
-        <select id="volField">
-          <option value="التطوع والخدمة الميدانية">التطوع والخدمة الميدانية</option>
-          <option value="التنظيم والإعلام">التنظيم والإعلام</option>
-          <option value="التشجير والبيئة">التشجير والبيئة</option>
-          <option value="المبادرات التعليمية">المبادرات التعليمية</option>
-        </select>
+        <label for="volField">المجال المفضل (اختياري)</label>
+        <input id="volField" type="text" placeholder="اكتب المجال المفضل إن وجد…">
         <label for="volSkills">ملاحظات أو مهارات</label>
         <textarea id="volSkills" rows="2" placeholder="شاركنا مهاراتك أو اهتماماتك…"></textarea>
         <button class="btn-outline" type="submit">إرسال طلب التطوع</button>
@@ -217,15 +207,18 @@
   </dialog>
 
   <dialog id="loginDlg" class="dlg">
-    <form id="loginForm" method="dialog" class="stack">
+    <form id="loginForm" class="stack">
       <h3>دخول الأدمن</h3>
       <label for="adminUserInput">اسم مستخدم الأدمن</label>
       <input id="adminUserInput" dir="ltr" required placeholder="admin">
       <label for="tokenInput">كلمة سر الأدمن (ADMIN_TOKEN)</label>
-      <input id="tokenInput" type="password" dir="ltr" required>
+      <div class="row" style="gap:6px;align-items:center;">
+        <input id="tokenInput" type="password" dir="ltr" required style="flex:1;">
+        <button id="togglePassBtn" class="btn-outline" type="button" aria-label="إظهار أو إخفاء كلمة السر">👁️</button>
+      </div>
       <p id="loginErr" class="err"></p>
       <div class="row">
-        <button class="btn-bronze" type="submit">دخول</button>
+        <button id="loginSubmitBtn" class="btn-bronze" type="submit">دخول</button>
         <button class="btn-outline" type="button" data-close>إلغاء</button>
       </div>
     </form>
@@ -360,6 +353,6 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="/app.js?v=8" defer></script>
+  <script src="/app.js?v=9" defer></script>
 </body>
 </html>
