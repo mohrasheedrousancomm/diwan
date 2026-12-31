@@ -22,6 +22,7 @@
 
   const state = {
     tab: 'home',
+    youthSubTab: 'ideas',
     archiveKind: '',
     page: 1,
     limit: 12,
@@ -109,6 +110,121 @@
     const d = new Date(iso);
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
+
+  function cleanHeaderAndTabs() {
+    const subtitle = $('.brand-subtitle, .header-subtitle, .hero-subtitle');
+    if (subtitle) subtitle.remove();
+
+    document.querySelectorAll('header p, .site-header p, .topbar p').forEach((p) => {
+      const txt = p.textContent || '';
+      if (txt.includes('منصة التواصل') || txt.includes('وضع الزائر') || txt.includes('وضع الأدمن')) {
+        p.remove();
+      }
+    });
+
+    const diwanTab = document.querySelector('[data-tab="diwan"]');
+    if (diwanTab) {
+      const txt = (diwanTab.textContent || '').replace(/[^\u0600-\u06FF\s]/g, '').trim();
+      if (txt) diwanTab.textContent = txt;
+    }
+
+    const homeTab = document.querySelector('[data-tab="home"]');
+    if (homeTab) {
+      const txt = (homeTab.textContent || '').replace(/[^\u0600-\u06FF\s]/g, '').trim();
+      if (txt) homeTab.textContent = txt;
+    }
+  }
+
+  function ensureYouthSubTabsLayout() {
+    const pane = $('#pane-youth');
+    if (!pane) return;
+
+    const ideaForm = $('#ideaForm');
+    const youthGrid = $('#youthGrid');
+    const volForm = $('#volForm');
+    if (!ideaForm || !youthGrid || !volForm) return;
+
+    const ideaCard = ideaForm.closest('.card') || ideaForm;
+    const volCard = volForm.closest('.card') || volForm;
+
+    if (!$('#volPhone')) {
+      const phoneLabel = el('label', { class: 'field', style: 'display:block;margin-bottom:10px;' },
+        el('span', { text: 'رقم الهاتف' }),
+        el('input', {
+          id: 'volPhone',
+          name: 'phone',
+          type: 'tel',
+          required: true,
+          placeholder: 'مثال: 0790000000'
+        })
+      );
+      const volNameEl = $('#volName');
+      if (volNameEl?.parentElement) {
+        volNameEl.parentElement.insertAdjacentElement('afterend', phoneLabel);
+      } else {
+        volForm.prepend(phoneLabel);
+      }
+    }
+
+    let nav = $('#youthSubTabs');
+    if (!nav) {
+      const btnIdeas = el('button', {
+        type: 'button',
+        class: 'pill-btn active',
+        dataset: { ytab: 'ideas' },
+        text: 'اقتراح الأفكار والتصويت'
+      });
+      const btnVol = el('button', {
+        type: 'button',
+        class: 'pill-btn',
+        dataset: { ytab: 'volunteer' },
+        text: 'الانضمام كمتطوع'
+      });
+      nav = el('div', {
+        id: 'youthSubTabs',
+        class: 'row',
+        style: 'gap:8px;margin-bottom:12px;flex-wrap:wrap;'
+      }, btnIdeas, btnVol);
+
+      nav.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ytab]');
+        if (!b) return;
+        switchYouthSubTab(b.dataset.ytab);
+      });
+
+      pane.prepend(nav);
+    }
+
+    let ideasSection = $('#youthIdeasSection');
+    if (!ideasSection) {
+      ideasSection = el('div', { id: 'youthIdeasSection' });
+      nav.insertAdjacentElement('afterend', ideasSection);
+      ideasSection.append(ideaCard, youthGrid);
+    }
+
+    let volSection = $('#youthVolSection');
+    if (!volSection) {
+      volSection = el('div', { id: 'youthVolSection' });
+      ideasSection.insertAdjacentElement('afterend', volSection);
+      volSection.append(volCard);
+    }
+
+    switchYouthSubTab(state.youthSubTab);
+  }
+
+  function switchYouthSubTab(subTab) {
+    state.youthSubTab = subTab === 'volunteer' ? 'volunteer' : 'ideas';
+    const ideasSection = $('#youthIdeasSection');
+    const volSection = $('#youthVolSection');
+    if (ideasSection) ideasSection.hidden = state.youthSubTab !== 'ideas';
+    if (volSection) volSection.hidden = state.youthSubTab !== 'volunteer';
+
+    document.querySelectorAll('#youthSubTabs [data-ytab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ytab === state.youthSubTab);
+      b.classList.toggle('btn-bronze', b.dataset.ytab === state.youthSubTab);
+      b.classList.toggle('btn-outline', b.dataset.ytab !== state.youthSubTab);
+    });
+  }
 
   function syncArchiveFormFields() {
     const kind = $('#fKind')?.value || 'IMG';
@@ -228,7 +344,7 @@
     else if (state.tab === 'devices') { $('#addBtn').textContent = '+ إضافة جهاز طبي'; loadDevices(); }
     else if (state.tab === 'professionals') { $('#addBtn').textContent = '+ إضافة مهني/مشروع'; loadProfessionals(); }
     else if (state.tab === 'diwan') { $('#addBtn').textContent = '+ إضافة إعلان'; loadAnnouncements(); }
-    else if (state.tab === 'youth') { loadYouth(); }
+    else if (state.tab === 'youth') { ensureYouthSubTabsLayout(); loadYouth(); }
     else { loadStats(); }
   }
 
@@ -394,6 +510,7 @@
   }
 
   async function loadYouth() {
+    ensureYouthSubTabsLayout();
     try {
       const res = await api('/api/youth-initiatives');
       const items = res.items || [];
@@ -413,11 +530,12 @@
         const endorsers = serverEndorsers.length ? serverEndorsers : [];
         const endorsed = Boolean(localEndorse);
         const proposer = it.proposer_name || it.member_name || 'غير محدد';
+        const votesCount = Math.max(Number(it.votes || 0), endorsers.length);
 
         return el('article', { class: 'card', id: 'youth-idea-' + it.id },
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: it.ref_code || 'مبادرة' }),
-            el('span', { class: 'badge', text: 'تأييد: ' + (endorsers.length || it.votes || 0) })),
+            el('span', { class: 'badge', text: 'عدد التصويتات: ' + votesCount })),
           el('h3', { text: it.title }),
           el('div', { class: 'muted', text: 'المقترِح: ' + proposer }),
           it.summary ? el('p', { text: it.summary }) : null,
@@ -476,8 +594,13 @@
   $('#volForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fullName = $('#volName').value.trim().replace(/\s+/g, ' ');
+    const phone = ($('#volPhone')?.value || '').trim();
     if (!isTriOrQuadName(fullName)) {
       toast('يرجى إدخال الاسم الثلاثي أو الرباعي.');
+      return;
+    }
+    if (!phone) {
+      toast('يرجى إدخال رقم الهاتف.');
       return;
     }
     try {
@@ -485,6 +608,7 @@
         method: 'POST',
         body: {
           full_name: fullName,
+          phone,
           field: $('#volField').value.trim(),
           skills: $('#volSkills').value.trim()
         }
@@ -659,11 +783,15 @@
   });
 
   function syncUI() {
+    cleanHeaderAndTabs();
     const isAdmin = Boolean(state.token);
     const hasMember = Boolean(state.memberName);
-    $('#memberMode').textContent = isAdmin
-      ? 'وضع الأدمن (' + (state.adminUser || 'admin') + ')'
-      : (hasMember ? 'أهلاً، ' + state.memberName : 'وضع الزائر');
+    if ($('#memberMode')) {
+      $('#memberMode').textContent = isAdmin
+        ? 'وضع الأدمن (' + (state.adminUser || 'admin') + ')'
+        : (hasMember ? 'أهلاً، ' + state.memberName : '');
+      $('#memberMode').hidden = !isAdmin && !hasMember;
+    }
     $('#logoutBtn').hidden = !isAdmin;
     $('#notifBtn').hidden = !isAdmin;
     $('#openAnnBtn').hidden = !isAdmin;
@@ -673,6 +801,7 @@
     $('#memberLogoutBtn').hidden = !hasMember || isAdmin;
     if (hasMember && !$('#volName').value) $('#volName').value = state.memberName;
     if (hasMember && !$('#yProposerName').value) $('#yProposerName').value = state.memberName;
+    ensureYouthSubTabsLayout();
     ensureManualYouthCounterUi(state.manualInitiativesCount);
     switchTab(state.tab);
   }
