@@ -147,23 +147,41 @@
     const ideaCard = ideaForm.closest('.card') || ideaForm;
     const volCard = volForm.closest('.card') || volForm;
 
-    if (!$('#volPhone')) {
-      const phoneLabel = el('label', { class: 'field', style: 'display:block;margin-bottom:10px;' },
-        el('span', { text: 'رقم الهاتف' }),
-        el('input', {
-          id: 'volPhone',
-          name: 'phone',
-          type: 'tel',
-          required: true,
-          placeholder: 'مثال: 0790000000'
-        })
-      );
-      const volNameEl = $('#volName');
-      if (volNameEl?.parentElement) {
-        volNameEl.parentElement.insertAdjacentElement('afterend', phoneLabel);
+    // إزالة أي نسخة قديمة من حقل الهاتف (إن وُجدت في آخر النموذج أو خارج الترتيب)
+    const oldPhone = $('#volPhone');
+    if (oldPhone) {
+      const oldWrap = oldPhone.closest('label, .field, .form-group') || oldPhone;
+      oldWrap.remove();
+    }
+
+    // إنشاء حقل رقم الهاتف ووضعه تحت الاسم وفوق المجال المفضل مباشرة
+    const phoneInput = el('input', {
+      id: 'volPhone',
+      name: 'phone',
+      type: 'tel',
+      required: true,
+      placeholder: 'مثال: 0790000000'
+    });
+    const phoneLabel = el('label', { class: 'field', style: 'display:block;margin:10px 0 6px;' },
+      el('span', { text: 'رقم الهاتف' }),
+      phoneInput
+    );
+
+    const volFieldEl = $('#volField');
+    if (volFieldEl) {
+      const fieldWrap = volFieldEl.closest('label, .field, .form-group');
+      if (fieldWrap && fieldWrap.parentElement === volForm) {
+        fieldWrap.insertAdjacentElement('beforebegin', phoneLabel);
       } else {
-        volForm.prepend(phoneLabel);
+        const prevLabel = volFieldEl.previousElementSibling;
+        if (prevLabel && prevLabel.tagName === 'LABEL') {
+          prevLabel.insertAdjacentElement('beforebegin', phoneLabel);
+        } else {
+          volFieldEl.insertAdjacentElement('beforebegin', phoneLabel);
+        }
       }
+    } else {
+      volForm.prepend(phoneLabel);
     }
 
     let nav = $('#youthSubTabs');
