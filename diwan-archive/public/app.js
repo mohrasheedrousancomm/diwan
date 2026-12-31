@@ -117,6 +117,33 @@
     if ($('#grpImg')) $('#grpImg').hidden = kind === 'VID';
   }
 
+  function buildYouTubePlayer(ytId, title) {
+    const wrap = el('div', {
+      style: 'position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;margin-bottom:6px;'
+    });
+    const iframe = el('iframe', {
+      src: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ytId) + '?rel=0',
+      title: title || 'مشغل فيديو يوتيوب',
+      loading: 'lazy',
+      allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+      allowfullscreen: true,
+      referrerpolicy: 'strict-origin-when-cross-origin',
+      style: 'position:absolute;inset:0;width:100%;height:100%;border:0;'
+    });
+    wrap.append(iframe);
+
+    const fallbackLink = el('a', {
+      href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(ytId),
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      class: 'muted',
+      style: 'display:inline-block;font-size:0.85em;margin-bottom:6px;',
+      text: 'فتح في يوتيوب إذا لم يعمل المشغل'
+    });
+
+    return el('div', {}, wrap, fallbackLink);
+  }
+
   function ensureManualYouthCounterUi(currentCount) {
     const pane = $('#pane-youth');
     if (!pane) return;
@@ -503,18 +530,11 @@
         const imgEl = urls.length
           ? el('img', { loading: 'lazy', alt: it.title, src: cld(urls[0], 600), dataset: { act: 'zoom', id: it.id }, style: 'cursor:pointer' })
           : null;
-        const ytLinkEl = hasYt
-          ? el('a', {
-              href: 'https://www.youtube.com/watch?v=' + it.youtube_id,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-              text: '▶ مشاهدة على يوتيوب'
-            })
-          : null;
+        const ytPlayerEl = hasYt ? buildYouTubePlayer(it.youtube_id, it.title) : null;
 
         return el('article', { class: 'card', id: 'archive-card-' + it.id },
+          ytPlayerEl,
           imgEl,
-          ytLinkEl,
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: it.kind || 'أرشيف' }),
             el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
