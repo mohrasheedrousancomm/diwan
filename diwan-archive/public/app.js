@@ -110,6 +110,13 @@
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
+  function syncArchiveFormFields() {
+    const kind = $('#fKind')?.value || 'IMG';
+    const isYtKind = kind === 'VID' || kind === 'TV';
+    if ($('#grpVid')) $('#grpVid').hidden = !isYtKind;
+    if ($('#grpImg')) $('#grpImg').hidden = kind === 'VID';
+  }
+
   function ensureManualYouthCounterUi(currentCount) {
     const pane = $('#pane-youth');
     if (!pane) return;
@@ -491,15 +498,23 @@
       state.items = data.items || [];
       $('#status').textContent = data.total ? data.total + ' سجل — صفحة ' + data.page + ' من ' + data.totalPages : 'لا توجد نتائج مطابقة.';
       $('#grid').replaceChildren(...data.items.map((it) => {
-        const isImg = it.kind === 'IMG';
         const urls = Array.isArray(it.image_urls) ? it.image_urls : [];
-        const media = isImg && urls.length
+        const hasYt = YT_ID.test(it.youtube_id || '');
+        const imgEl = urls.length
           ? el('img', { loading: 'lazy', alt: it.title, src: cld(urls[0], 600), dataset: { act: 'zoom', id: it.id }, style: 'cursor:pointer' })
-          : ((!isImg && YT_ID.test(it.youtube_id || ''))
-            ? el('a', { href: 'https://www.youtube.com/watch?v=' + it.youtube_id, target: '_blank', rel: 'noopener noreferrer', text: '▶ مشاهدة على يوتيوب' })
-            : null);
+          : null;
+        const ytLinkEl = hasYt
+          ? el('a', {
+              href: 'https://www.youtube.com/watch?v=' + it.youtube_id,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              text: '▶ مشاهدة على يوتيوب'
+            })
+          : null;
+
         return el('article', { class: 'card', id: 'archive-card-' + it.id },
-          media,
+          imgEl,
+          ytLinkEl,
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: it.kind || 'أرشيف' }),
             el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
@@ -822,19 +837,14 @@
     $('#addForm').reset();
     $('#upList').replaceChildren();
     $('#addErr').textContent = '';
-    $('#grpImg').hidden = $('#fKind').value === 'VID';
-    $('#grpVid').hidden = $('#fKind').value !== 'VID';
+    syncArchiveFormFields();
     $('#addDlg').showModal();
   });
 
   $('#openAnnBtn').addEventListener('click', () => { state.annImgUrl = ''; $('#annForm').reset(); $('#aUpStatus').textContent = ''; $('#annErr').textContent = ''; $('#annDlg').showModal(); });
   $('#openDevBtn').addEventListener('click', () => { state.devImgUrl = ''; $('#devForm').reset(); $('#dUpStatus').textContent = ''; $('#devErr').textContent = ''; $('#devDlg').showModal(); });
   $('#openProBtn').addEventListener('click', () => { $('#proForm').reset(); $('#proErr').textContent = ''; $('#proDlg').showModal(); });
-  $('#fKind').addEventListener('change', () => {
-    const vid = $('#fKind').value === 'VID';
-    $('#grpImg').hidden = vid;
-    $('#grpVid').hidden = !vid;
-  });
+  $('#fKind').addEventListener('change', syncArchiveFormFields);
 
   $('#annForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -861,8 +871,11 @@
       title: $('#fTitle').value.trim(), item_date: $('#fDate').value.trim(),
       description: $('#fDesc').value.trim()
     };
-    if (kind === 'VID') body.youtube_url = $('#fYt').value.trim();
-    else if (state.images.length) body.image_urls = state.images;
+    const ytVal = ($('#fYt')?.value || '').trim();
+    if (kind === 'VID' || kind === 'TV') {
+      if (ytVal) body.youtube_url = ytVal;
+    }
+    if (state.images.length) body.image_urls = state.images;
     try {
       const rec = await api('/api/archive', { method: 'POST', body, auth: true });
       $('#addDlg').close();
