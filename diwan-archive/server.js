@@ -20,6 +20,11 @@ const RESERVATION_HOURS = 24;
 if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 8) {
   console.warn('تنبيه: ADMIN_TOKEN غير مضبوط أو ضعيف؛ الإضافة والحذف معطّلان.');
 }
+if (!CLOUD_NAME || !UPLOAD_PRESET) {
+  console.warn('تنبيه: متغيرات Cloudinary ناقصة؛ رفع الصور لن يعمل.');
+} else if (/^\d+$/.test(CLOUD_NAME) || /^\d+$/.test(UPLOAD_PRESET) || CLOUD_NAME.includes('://')) {
+  console.warn('تنبيه: يبدو أن CLOUDINARY_CLOUD_NAME أو CLOUDINARY_UPLOAD_PRESET يحوي قيمة خاطئة (مفتاح API أو رابط).');
+}
 
 const pool = DATABASE_URL
   ? new Pool({
@@ -27,6 +32,21 @@ const pool = DATABASE_URL
       ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false }
     })
   : null;
+
+if (pool) pool.on('error', (err) => console.error('خطأ اتصال قاعدة البيانات:', err.message));
+
+const wrap = (fn) => (req, res, next) => {
+  try {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  } catch (err) {
+    next(err);
+  }
+};
+for (const method of ['get', 'post', 'put', 'delete']) {
+  const original = app[method].bind(app);
+  app[method] = (route, ...handlers) =>
+    handlers.length ? original(route, ...handlers.map(wrap)) : original(route);
+}
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -83,15 +103,19 @@ function safeUrl(u) {
 
 function extractYouTubeId(input) {
   const s = String(input || '').trim();
-  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  const isId = (v) => /^[A-Za-z0-9_-]{11}$/.test(v);
+  if (isId(s)) return s;
   try {
-    const u = new URL(s);
-    if (u.hostname === 'youtu.be') {
-      const id = u.pathname.replace('/', '').slice(0, 11);
-      return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
+    const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+    const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    const parts = u.pathname.split('/').filter(Boolean);
+    let id = '';
+    if (host === 'youtu.be') {
+      id = parts[0] || '';
+    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      id = ['shorts', 'live', 'embed', 'v'].includes(parts[0]) ? parts[1] || '' : u.searchParams.get('v') || '';
     }
-    const v = u.searchParams.get('v') || '';
-    return /^[A-Za-z0-9_-]{11}$/.test(v) ? v : '';
+    return isId(id) ? id : '';
   } catch {
     return '';
   }
@@ -233,6 +257,31 @@ async function initDb() {
     ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS target_tab TEXT DEFAULT '';
     ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS target_dom_id TEXT DEFAULT '';
     ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS ref_code TEXT DEFAULT '';
+  `);
+}
+
+async function migrateArchive() {
+  if (!pool) return;
+  const columns = [
+    "ref_code TEXT",
+    "kind TEXT NOT NULL DEFAULT 'IMG'",
+    "topic TEXT DEFAULT ''",
+    "era TEXT DEFAULT ''",
+    "title TEXT DEFAULT ''",
+    "item_date TEXT DEFAULT ''",
+    "description TEXT DEFAULT ''",
+    "image_urls JSONB DEFAULT '[]'::jsonb",
+    "youtube_id TEXT DEFAULT ''",
+    "published_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+  ];
+  for (const col of columns) {
+    await pool.query(`ALTER TABLE archive_items ADD COLUMN IF NOT EXISTS ${col}`);
+  }
+  await pool.query(`
+    ALTER TABLE archive_items
+      DROP CONSTRAINT IF EXISTS archive_items_kind_check,
+      ADD CONSTRAINT archive_items_kind_check
+        CHECK (kind IN ('IMG', 'TV', 'VID', 'AUD', 'DOC', 'video', 'photo', 'image', 'document', 'audio'))
   `);
 }
 
@@ -416,8 +465,12 @@ app.post('/api/archive', requireAdmin, async (req, res) => {
   if (!title) return res.status(400).json({ error: 'العنوان مطلوب.' });
 
   const urls = Array.isArray(req.body?.image_urls) ? req.body.image_urls.map(safeUrl).filter(Boolean) : [];
-  const ytId = kind === 'VID' || kind === 'TV' ? extractYouTubeId(req.body?.youtube_url) : '';
-  if (kind === 'VID' && !ytId) return res.status(400).json({ error: 'رابط يوتيوب غير صالح.' });
+  const ytInput = String(req.body?.youtube_url || req.body?.youtube_id || '').trim();
+  const isVideo = kind === 'VID' || kind === 'TV';
+  const ytId = isVideo ? extractYouTubeId(ytInput) : '';
+  if (isVideo && !ytId && (kind === 'VID' || ytInput)) {
+    return res.status(400).json({ error: 'رابط يوتيوب غير صالح.' });
+  }
 
   const refCode = makeRef(`SR-${kind}`);
   const r = await pool.query(
@@ -505,9 +558,12 @@ app.post('/api/devices/:id/reserve', async (req, res) => {
          reserved_by = $1,
          reserved_at = NOW(),
          expires_at = NOW() + INTERVAL '24 hours'
-     WHERE id = $2 RETURNING *`,
+     WHERE id = $2 AND availability = 'available' RETURNING *`,
     [memberName, req.params.id]
   );
+  if (!upd.rows.length) {
+    return res.status(409).json({ error: 'هذا الجهاز غير متاح للحجز حالياً.' });
+  }
 
   await createNotification({
     kind: 'device_reservation',
@@ -651,7 +707,7 @@ app.post('/api/youth-initiatives/:id/endorse', async (req, res) => {
   if (!pool) return res.status(503).json({ error: 'قاعدة البيانات غير متصلة.' });
   const supporterName = String(req.body?.supporterName || req.body?.supporter_name || '').trim().replace(/\s+/g, ' ');
   if (!isValidTriOrQuadName(supporterName)) {
-    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي لتوضيح هوية المؤيِّد.' });
+    return res.status(400).json({ error: 'يرجى إدخال الاسم الثلاثي أو الرباعي لتوضيح هوية المؤيِّد.' });
   }
 
   const supporterKey = normalizeNameKey(supporterName);
@@ -778,11 +834,24 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+app.use((err, req, res, next) => {
+  console.error(`[ERROR] ${req.method} ${req.path} code=${err.code || '-'} constraint=${err.constraint || '-'} column=${err.column || '-'} message=${err.message}`);
+  if (res.headersSent) return next(err);
+  const status = err.status || 500;
+  const hint = isAdminAuth(req) && err.code ? ` (رمز الخطأ: ${err.code} — ${err.message})` : '';
+  res.status(status).json({ error: `حدث خطأ غير متوقع.${hint}` });
+});
+
 (async () => {
   try {
     await initDb();
   } catch (err) {
     console.error('خطأ في تهيئة قاعدة البيانات:', err.message);
+  }
+  try {
+    await migrateArchive();
+  } catch (err) {
+    console.error('خطأ في ترقية جدول الأرشيف:', err.message);
   }
   app.listen(PORT, () => {
     console.log(`Diwan archive on :${PORT}`);
