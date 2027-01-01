@@ -29,6 +29,10 @@
     cfg: null,
     items: [],
     data: null,
+    lbUrls: [],
+    lbIndex: 0,
+    detailItem: null,
+    detailImgIndex: 0,
     token: sessionStorage.getItem('diwan_admin') || '',
     adminUser: sessionStorage.getItem('diwan_admin_user') || '',
     memberName: localStorage.getItem('diwan_member_name') || '',
@@ -96,9 +100,9 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
   }
 
-  async function copyText(text) {
+  async function copyText(text, label = 'المرجع') {
     try { await navigator.clipboard.writeText(text); } catch { /* تجاهل */ }
-    toast('تم نسخ المرجع: ' + text);
+    toast('تم نسخ ' + label + ': ' + text);
   }
 
   function cld(url, w) {
@@ -110,6 +114,288 @@
     const d = new Date(iso);
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
+
+  function renderRichText(text) {
+    const raw = String(text || '');
+    const parts = raw.split(/(https?:\/\/[^\s]+)/g);
+    return el('p', { style: 'overflow-wrap:anywhere;line-height:1.7;' }, ...parts.map((part) => {
+      if (/^https?:\/\/[^\s]+$/.test(part)) {
+        return el('a', {
+          href: part,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          style: 'color:#8b5e34;text-decoration:underline;word-break:break-all;',
+          text: part
+        });
+      }
+      return part;
+    }));
+  }
+
+  function setItemQueryParam(refCode) {
+    try {
+      const url = new URL(window.location.href);
+      if (refCode) url.searchParams.set('item', refCode);
+      else url.searchParams.delete('item');
+      history.replaceState(null, '', url.toString());
+    } catch { /* تجاهل */ }
+  }
+
+  function ensureDetailView() {
+    let view = $('#itemDetailView');
+    if (view) return view;
+    view = el('section', {
+      id: 'itemDetailView',
+      hidden: true,
+      style: 'position:fixed;inset:0;z-index:999;background:rgba(20,24,21,0.72);overflow-y:auto;padding:16px;'
+    });
+    document.body.append(view);
+    return view;
+  }
+
+  function closeDetailView() {
+    const view = $('#itemDetailView');
+    if (view) {
+      view.hidden = true;
+      view.replaceChildren();
+    }
+    state.detailItem = null;
+    state.detailImgIndex = 0;
+    setItemQueryParam('');
+  }
+
+  function renderDetailView() {
+    const it = state.detailItem;
+    const view = ensureDetailView();
+    if (!it) {
+      view.hidden = true;
+      return;
+    }
+
+    const urls = Array.isArray(it.image_urls) ? it.image_urls.filter(Boolean) : [];
+    const hasYt = YT_ID.test(it.youtube_id || '');
+    const shareUrl = (() => {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('item', it.ref_code || it.id);
+        return u.toString();
+      } catch {
+        return window.location.href;
+      }
+    })();
+
+    const topBar = el('div', {
+      class: 'row between',
+      style: 'gap:8px;flex-wrap:wrap;margin-bottom:14px;'
+    },
+      el('button', {
+        type: 'button',
+        class: 'btn-bronze',
+        text: '← رجوع للأرشيف',
+        onclick: closeDetailView
+      }),
+      el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;' },
+        el('button', {
+          type: 'button',
+          class: 'btn-outline',
+          text: 'نسخ رابط البطاقة',
+          onclick: () => copyText(shareUrl, 'رابط المشاركة')
+        }),
+        el('button', {
+          type: 'button',
+          class: 'ref',
+          text: it.ref_code || '',
+          onclick: () => copyText(it.ref_code || '', 'المرجع')
+        })
+      )
+    );
+
+    const kids = [topBar];
+
+    if (hasYt) {
+      kids.push(buildYouTubePlayer(it.youtube_id, it.title));
+    }
+
+    if (urls.length) {
+      state.detailImgIndex = (state.detailImgIndex + urls.length) % urls.length;
+      const bigImg = el('img', {
+        src: cld(urls[state.detailImgIndex], 1400),
+        alt: it.title,
+        style: 'width:100%;max-height:70vh;object-fit:contain;border-radius:12px;background:#111;cursor:zoom-in;'
+      });
+      bigImg.addEventListener('click', () => openLightbox(urls, state.detailImgIndex));
+      kids.push(bigImg);
+
+      if (urls.length > 1) {
+        const navRow = el('div', {
+          class: 'row between',
+          style: 'margin-top:10px;align-items:center;gap:8px;'
+        },
+          el('button', {
+            type: 'button',
+            class: 'btn-outline',
+            text: 'السابق',
+            onclick: () => { state.detailImgIndex--; renderDetailView(); }
+          }),
+          el('span', { class: 'badge', text: (state.detailImgIndex + 1) + ' / ' + urls.length }),
+          el('button', {
+            type: 'button',
+            class: 'btn-outline',
+            text: 'التالي',
+            onclick: () => { state.detailImgIndex++; renderDetailView(); }
+          })
+        );
+        const thumbs = el('div', {
+          class: 'row',
+          style: 'margin-top:10px;gap:8px;flex-wrap:wrap;'
+        }, ...urls.map((u, i) => el('img', {
+          src: cld(u, 220),
+          alt: it.title + ' ' + (i + 1),
+          style: 'width:76px;height:58px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid ' + (i === state.detailImgIndex ? '#8b5e34' : 'transparent') + ';opacity:' + (i === state.detailImgIndex ? '1' : '0.72'),
+          onclick: () => { state.detailImgIndex = i; renderDetailView(); }
+        })));
+        kids.push(navRow, thumbs);
+      }
+    }
+
+    kids.push(
+      el('div', { class: 'row between', style: 'margin-top:14px;gap:8px;flex-wrap:wrap;' },
+        el('span', { class: 'badge', text: it.kind || 'أرشيف' }),
+        el('span', { class: 'muted', text: [it.topic, it.era, it.item_date].filter(Boolean).join(' • ') })
+      ),
+      el('h2', { style: 'margin:10px 0 8px;', text: it.title }),
+      it.description ? renderRichText(it.description) : null
+    );
+
+    const card = el('article', {
+      class: 'card',
+      style: 'max-width:920px;margin:0 auto;padding:18px;background:#fff;'
+    }, ...kids);
+
+    view.replaceChildren(card);
+    view.hidden = false;
+    view.scrollTop = 0;
+  }
+
+  async function openItemDetail(itemOrRef) {
+    let it = typeof itemOrRef === 'object' && itemOrRef ? itemOrRef : null;
+    if (!it && itemOrRef) {
+      const key = String(itemOrRef).trim();
+      it = state.items.find((x) => String(x.ref_code) === key || String(x.id) === key) || null;
+      if (!it) {
+        try {
+          const res = await api('/api/archive?q=' + encodeURIComponent(key) + '&limit=1');
+          it = (res.items || [])[0] || null;
+        } catch { /* تجاهل */ }
+      }
+    }
+    if (!it) {
+      toast('لم يتم العثور على البطاقة المطلوبة.');
+      return;
+    }
+    state.detailItem = it;
+    state.detailImgIndex = 0;
+    setItemQueryParam(it.ref_code || it.id);
+    renderDetailView();
+  }
+
+  function ensureLightboxNav() {
+    const dlg = $('#lbDlg');
+    const img = $('#lbImg');
+    if (!dlg || !img || $('#lbNavBar')) return;
+
+    const prevBtn = el('button', { type: 'button', class: 'btn-outline', id: 'lbPrevBtn', text: 'السابق' });
+    const counter = el('span', { class: 'badge', id: 'lbCounter', text: '1 / 1' });
+    const nextBtn = el('button', { type: 'button', class: 'btn-outline', id: 'lbNextBtn', text: 'التالي' });
+
+    const renderLb = () => {
+      if (!state.lbUrls.length) return;
+      state.lbIndex = (state.lbIndex + state.lbUrls.length) % state.lbUrls.length;
+      img.src = cld(state.lbUrls[state.lbIndex], 1400);
+      counter.textContent = (state.lbIndex + 1) + ' / ' + state.lbUrls.length;
+      const multi = state.lbUrls.length > 1;
+      prevBtn.hidden = !multi;
+      nextBtn.hidden = !multi;
+      counter.hidden = !multi;
+    };
+
+    prevBtn.addEventListener('click', () => { state.lbIndex--; renderLb(); });
+    nextBtn.addEventListener('click', () => { state.lbIndex++; renderLb(); });
+
+    const bar = el('div', {
+      id: 'lbNavBar',
+      class: 'row between',
+      style: 'margin-top:10px;align-items:center;gap:8px;'
+    }, prevBtn, counter, nextBtn);
+
+    img.insertAdjacentElement('afterend', bar);
+    dlg._renderLb = renderLb;
+  }
+
+  function openLightbox(urls, startIdx = 0) {
+    ensureLightboxNav();
+    state.lbUrls = Array.isArray(urls) ? urls.filter(Boolean) : [];
+    state.lbIndex = Math.max(0, Math.min(startIdx, state.lbUrls.length - 1));
+    if (!state.lbUrls.length) return;
+    $('#lbDlg')._renderLb?.();
+    $('#lbDlg').showModal();
+  }
+
+  function buildArchiveGallery(urls, title, itemId) {
+    const cleanUrls = (Array.isArray(urls) ? urls : []).filter(Boolean);
+    if (!cleanUrls.length) return null;
+
+    let idx = 0;
+    const mainImg = el('img', {
+      loading: 'lazy',
+      alt: title,
+      src: cld(cleanUrls[0], 700),
+      style: 'cursor:pointer;width:100%;border-radius:10px;'
+    });
+    mainImg.addEventListener('click', () => openLightbox(cleanUrls, idx));
+
+    if (cleanUrls.length === 1) {
+      return el('div', { dataset: { id: itemId } }, mainImg);
+    }
+
+    const counter = el('span', { class: 'badge', text: '1 / ' + cleanUrls.length });
+    const prevBtn = el('button', { type: 'button', class: 'btn-outline', text: 'السابق' });
+    const nextBtn = el('button', { type: 'button', class: 'btn-outline', text: 'التالي' });
+
+    const thumbs = cleanUrls.map((u, i) => el('img', {
+      loading: 'lazy',
+      alt: title + ' ' + (i + 1),
+      src: cld(u, 180),
+      style: 'width:58px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer;border:2px solid transparent;opacity:0.75;'
+    }));
+
+    const syncGallery = () => {
+      idx = (idx + cleanUrls.length) % cleanUrls.length;
+      mainImg.src = cld(cleanUrls[idx], 700);
+      counter.textContent = (idx + 1) + ' / ' + cleanUrls.length;
+      thumbs.forEach((th, i) => {
+        th.style.borderColor = i === idx ? '#8b5e34' : 'transparent';
+        th.style.opacity = i === idx ? '1' : '0.72';
+      });
+    };
+
+    prevBtn.addEventListener('click', () => { idx--; syncGallery(); });
+    nextBtn.addEventListener('click', () => { idx++; syncGallery(); });
+    thumbs.forEach((th, i) => th.addEventListener('click', () => { idx = i; syncGallery(); }));
+    syncGallery();
+
+    const controls = el('div', {
+      class: 'row between',
+      style: 'margin-top:8px;align-items:center;gap:6px;'
+    }, prevBtn, counter, nextBtn);
+
+    const thumbStrip = el('div', {
+      class: 'row',
+      style: 'margin-top:8px;gap:6px;flex-wrap:wrap;'
+    }, ...thumbs);
+
+    return el('div', { style: 'margin-bottom:8px;' }, mainImg, controls, thumbStrip);
+  }
 
   function cleanHeaderAndTabs() {
     const subtitle = $('.brand-subtitle, .header-subtitle, .hero-subtitle');
@@ -147,14 +433,12 @@
     const ideaCard = ideaForm.closest('.card') || ideaForm;
     const volCard = volForm.closest('.card') || volForm;
 
-    // إزالة أي نسخة قديمة من حقل الهاتف (إن وُجدت في آخر النموذج أو خارج الترتيب)
     const oldPhone = $('#volPhone');
     if (oldPhone) {
       const oldWrap = oldPhone.closest('label, .field, .form-group') || oldPhone;
       oldWrap.remove();
     }
 
-    // إنشاء حقل رقم الهاتف ووضعه تحت الاسم وفوق المجال المفضل مباشرة
     const phoneInput = el('input', {
       id: 'volPhone',
       name: 'phone',
@@ -433,7 +717,7 @@
           el('span', { class: 'badge', text: it.event_date || 'إعلان' }),
           el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
         el('h3', { text: it.title }),
-        el('p', { text: it.body }),
+        it.body ? renderRichText(it.body) : null,
         el('div', { class: 'muted', text: 'النشر: ' + fmtDate(it.created_at) }),
         state.token ? el('button', {
           class: 'btn-outline', type: 'button',
@@ -465,7 +749,7 @@
             el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
           el('h3', { text: it.device_name }),
           el('div', { class: 'muted', text: [it.category, it.location_note].filter(Boolean).join(' • ') }),
-          it.notes ? el('p', { text: it.notes }) : null,
+          it.notes ? renderRichText(it.notes) : null,
           it.reserved_by ? el('div', { class: 'muted', text: 'محجوز باسم: ' + it.reserved_by }) : null,
           it.contact_info ? el('div', { class: 'muted', text: 'التواصل: ' + it.contact_info }) : null,
           el('div', { class: 'row' },
@@ -511,7 +795,7 @@
           el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
         el('h3', { text: it.full_name }),
         el('div', { class: 'muted', text: [it.specialty, it.area_note].filter(Boolean).join(' • ') }),
-        it.description ? el('p', { text: it.description }) : null,
+        it.description ? renderRichText(it.description) : null,
         it.contact_info ? el('div', { class: 'muted', text: 'التواصل: ' + it.contact_info }) : null,
         state.token ? el('button', {
           class: 'btn-outline', type: 'button',
@@ -556,7 +840,7 @@
             el('span', { class: 'badge', text: 'عدد التصويتات: ' + votesCount })),
           el('h3', { text: it.title }),
           el('div', { class: 'muted', text: 'المقترِح: ' + proposer }),
-          it.summary ? el('p', { text: it.summary }) : null,
+          it.summary ? renderRichText(it.summary) : null,
           el('div', { class: 'muted', text: 'المؤيِّدون (بالاسم الثلاثي أو الرباعي):' },
             el('ul', { style: 'margin:4px 0 8px 18px;' },
               ...(endorsers.length
@@ -669,25 +953,34 @@
       $('#grid').replaceChildren(...data.items.map((it) => {
         const urls = Array.isArray(it.image_urls) ? it.image_urls : [];
         const hasYt = YT_ID.test(it.youtube_id || '');
-        const imgEl = urls.length
-          ? el('img', { loading: 'lazy', alt: it.title, src: cld(urls[0], 600), dataset: { act: 'zoom', id: it.id }, style: 'cursor:pointer' })
-          : null;
+        const galleryEl = urls.length ? buildArchiveGallery(urls, it.title, it.id) : null;
         const ytPlayerEl = hasYt ? buildYouTubePlayer(it.youtube_id, it.title) : null;
 
         return el('article', { class: 'card', id: 'archive-card-' + it.id },
           ytPlayerEl,
-          imgEl,
+          galleryEl,
           el('div', { class: 'row between' },
             el('span', { class: 'badge', text: it.kind || 'أرشيف' }),
             el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
-          el('h3', { text: it.title }),
+          el('h3', {
+            style: 'cursor:pointer;',
+            dataset: { act: 'detail', id: it.id },
+            text: it.title
+          }),
           el('div', { class: 'muted', text: [it.topic, it.era, it.item_date].filter(Boolean).join(' • ') }),
-          it.description ? el('p', { text: it.description }) : null,
-          state.token ? el('button', {
-            class: 'btn-outline', type: 'button',
-            dataset: { act: 'del', type: 'archive', id: it.id, ref: it.ref_code },
-            text: 'حذف'
-          }) : null
+          it.description ? renderRichText(it.description) : null,
+          el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:8px;' },
+            el('button', {
+              class: 'btn-bronze', type: 'button',
+              dataset: { act: 'detail', id: it.id },
+              text: 'فتح البطاقة منفصلة'
+            }),
+            state.token ? el('button', {
+              class: 'btn-outline', type: 'button',
+              dataset: { act: 'del', type: 'archive', id: it.id, ref: it.ref_code },
+              text: 'حذف'
+            }) : null
+          )
         );
       }));
       const nav = $('#pager');
@@ -717,10 +1010,13 @@
       const t = e.target.closest('[data-act]');
       if (!t) return;
       const { act } = t.dataset;
-      if (act === 'copy') copyText(t.dataset.ref);
-      else if (act === 'zoom') {
+      if (act === 'copy') copyText(t.dataset.ref, 'المرجع');
+      else if (act === 'detail') {
         const it = state.items.find((x) => String(x.id) === t.dataset.id);
-        if (it?.image_urls?.[0]) { $('#lbImg').src = cld(it.image_urls[0], 1400); $('#lbDlg').showModal(); }
+        openItemDetail(it || t.dataset.id);
+      } else if (act === 'zoom') {
+        const it = state.items.find((x) => String(x.id) === t.dataset.id);
+        if (it?.image_urls?.length) openLightbox(it.image_urls, 0);
       } else if (act === 'endorse') {
         const key = String(t.dataset.id);
         const already = Boolean(state.endorsements[key]);
@@ -788,6 +1084,7 @@
         try {
           await api((map[t.dataset.type] || '/api/archive/') + encodeURIComponent(t.dataset.id), { method: 'DELETE', auth: true });
           toast('تم حذف ' + t.dataset.ref);
+          if (state.detailItem && String(state.detailItem.id) === String(t.dataset.id)) closeDetailView();
           loadStats();
           switchTab(state.tab);
         } catch (ex) { toast(ex.message); }
@@ -1105,5 +1402,11 @@
     } catch { /* تجاهل */ }
     syncUI();
     loadStats();
+
+    const initialItem = new URLSearchParams(window.location.search).get('item');
+    if (initialItem) {
+      switchTab('archive');
+      openItemDetail(initialItem);
+    }
   })();
 })();
