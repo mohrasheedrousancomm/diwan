@@ -4,6 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const YT_ID = /^[A-Za-z0-9_-]{11}$/;
   const MAX_IMG_MB = 10;
+  const EXCERPT_LIMIT = 190;
 
   const isTriOrQuadName = (name) => {
     const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -33,6 +34,9 @@
     lbIndex: 0,
     detailItem: null,
     detailImgIndex: 0,
+    editingItem: null,
+    editImages: [],
+    editUploading: 0,
     token: sessionStorage.getItem('diwan_admin') || '',
     adminUser: sessionStorage.getItem('diwan_admin_user') || '',
     memberName: localStorage.getItem('diwan_member_name') || '',
@@ -63,6 +67,9 @@
       if (k === 'class') n.className = v;
       else if (k === 'text') n.textContent = v;
       else if (k === 'dataset') Object.assign(n.dataset, v);
+      else if (k.startsWith('on') && typeof v === 'function') {
+        n.addEventListener(k.slice(2).toLowerCase(), v);
+      }
       else n.setAttribute(k, v === true ? '' : String(v));
     }
     for (const c of kids.flat()) {
@@ -115,10 +122,10 @@
     return isNaN(d) ? '' : d.toLocaleDateString('ar-JO', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
-  function renderRichText(text) {
+  function buildRichNodes(text) {
     const raw = String(text || '');
     const parts = raw.split(/(https?:\/\/[^\s]+)/g);
-    return el('p', { style: 'overflow-wrap:anywhere;line-height:1.7;' }, ...parts.map((part) => {
+    return parts.map((part) => {
       if (/^https?:\/\/[^\s]+$/.test(part)) {
         return el('a', {
           href: part,
@@ -129,7 +136,44 @@
         });
       }
       return part;
-    }));
+    });
+  }
+
+  function renderRichText(text, { collapsible = false, limit = EXCERPT_LIMIT } = {}) {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+
+    const isLong = collapsible && raw.length > limit;
+    if (!isLong) {
+      return el('p', { style: 'overflow-wrap:anywhere;line-height:1.7;margin:6px 0;' }, ...buildRichNodes(raw));
+    }
+
+    let expanded = false;
+    const bodyEl = el('p', { style: 'overflow-wrap:anywhere;line-height:1.7;margin:6px 0 4px;' });
+    const toggleBtn = el('button', {
+      type: 'button',
+      class: 'btn-outline',
+      style: 'padding:4px 10px;font-size:0.82rem;margin-bottom:6px;'
+    });
+
+    const syncText = () => {
+      if (expanded) {
+        bodyEl.replaceChildren(...buildRichNodes(raw));
+        toggleBtn.textContent = 'إظهار أقل';
+      } else {
+        const cut = raw.slice(0, limit).replace(/\s+\S*$/, '') + '…';
+        bodyEl.replaceChildren(...buildRichNodes(cut));
+        toggleBtn.textContent = 'اقرأ المزيد';
+      }
+    };
+
+    toggleBtn.addEventListener('click', () => {
+      expanded = !expanded;
+      syncText();
+    });
+    syncText();
+
+    return el('div', {}, bodyEl, toggleBtn);
   }
 
   function setItemQueryParam(refCode) {
@@ -139,6 +183,186 @@
       else url.searchParams.delete('item');
       history.replaceState(null, '', url.toString());
     } catch { /* تجاهل */ }
+  }
+
+  function ensureEditDialog() {
+    let dlg = $('#editArchiveDlg');
+    if (dlg) return dlg;
+
+    dlg = el('dialog', {
+      id: 'editArchiveDlg',
+      style: 'max-width:640px;width:94vw;border-radius:12px;border:1px solid #ded9ce;padding:18px;background:#fbfaf7;'
+    });
+
+    const titleInp = el('input', { id: 'eTitle', type: 'text', required: true });
+    const kindSel = el('select', { id: 'eKind' },
+      ...['IMG', 'TV', 'VID', 'AUD', 'DOC'].map((k) => el('option', { value: k, text: k }))
+    );
+    const topicSel = el('select', { id: 'eTopic' });
+    const eraSel = el('select', { id: 'eEra' });
+    const dateInp = el('input', { id: 'eDate', type: 'text', placeholder: 'مثال: 1998' });
+    const ytInp = el('input', { id: 'eYt', type: 'text', placeholder: 'رابط أو معرّف يوتيوب (اختياري)' });
+    const descTa = el('textarea', { id: 'eDesc', rows: '4', style: 'width:100%;' });
+    const filesInp = el('input', { id: 'eFiles', type: 'file', accept: 'image/*', multiple: true });
+    const imgsBox = el('div', { id: 'eImgsList', class: 'row', style: 'gap:8px;flex-wrap:wrap;margin:8px 0;' });
+    const errEl = el('p', { id: 'eErr', class: 'err', style: 'min-height:1em;' });
+    const saveBtn = el('button', { id: 'eSaveBtn', type: 'submit', class: 'btn-bronze', text: 'حفظ التعديلات' });
+    const cancelBtn = el('button', { type: 'button', class: 'btn-outline', text: 'إلغاء', onclick: () => dlg.close() });
+
+    const renderEditImages = () => {
+      imgsBox.replaceChildren(...state.editImages.map((u, idx) => el('div', {
+        style: 'position:relative;width:82px;height:64px;'
+      },
+        el('img', {
+          src: cld(u, 180),
+          alt: 'صورة ' + (idx + 1),
+          style: 'width:100%;height:100%;object-fit:cover;border-radius:6px;border:1px solid #ded9ce;'
+        }),
+        el('button', {
+          type: 'button',
+          text: '×',
+          title: 'حذف الصورة',
+          style: 'position:absolute;top:-6px;left:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#8b2635;color:#fff;cursor:pointer;line-height:1;',
+          onclick: () => {
+            state.editImages.splice(idx, 1);
+            renderEditImages();
+          }
+        })
+      )));
+    };
+    dlg._renderEditImages = renderEditImages;
+
+    filesInp.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      for (const file of files) {
+        if (file.size > MAX_IMG_MB * 1048576) { toast('الصورة كبيرة جداً.'); continue; }
+        state.editUploading++;
+        saveBtn.disabled = true;
+        errEl.textContent = 'جارٍ رفع ' + file.name + '…';
+        try {
+          const url = await uploadCloudinary(file);
+          state.editImages.push(url);
+          renderEditImages();
+          errEl.textContent = '';
+        } catch (ex) {
+          errEl.textContent = ex.message;
+        } finally {
+          state.editUploading--;
+          saveBtn.disabled = state.editUploading > 0;
+        }
+      }
+    });
+
+    const form = el('form', { id: 'editArchiveForm', style: 'display:grid;gap:10px;' },
+      el('div', { class: 'row between' },
+        el('h3', { id: 'eHeading', style: 'margin:0;', text: 'تعديل المنشور' }),
+        el('button', { type: 'button', class: 'btn-outline', text: '✕', onclick: () => dlg.close() })
+      ),
+      el('label', { class: 'field' }, el('span', { text: 'العنوان' }), titleInp),
+      el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;' },
+        el('label', { class: 'field', style: 'flex:1;min-width:120px;' }, el('span', { text: 'النوع' }), kindSel),
+        el('label', { class: 'field', style: 'flex:1;min-width:140px;' }, el('span', { text: 'الموضوع' }), topicSel),
+        el('label', { class: 'field', style: 'flex:1;min-width:140px;' }, el('span', { text: 'الفترة' }), eraSel)
+      ),
+      el('label', { class: 'field' }, el('span', { text: 'التاريخ / السنة' }), dateInp),
+      el('label', { class: 'field' }, el('span', { text: 'رابط أو معرّف يوتيوب' }), ytInp),
+      el('label', { class: 'field' }, el('span', { text: 'الوصف' }), descTa),
+      el('div', {},
+        el('span', { class: 'muted', text: 'صور الألبوم الحالية (يمكن حذف أو إضافة صور):' }),
+        imgsBox,
+        filesInp
+      ),
+      errEl,
+      el('div', { class: 'row', style: 'gap:8px;justify-content:flex-end;' }, cancelBtn, saveBtn)
+    );
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.editingItem) return;
+      if (state.editUploading > 0) {
+        errEl.textContent = 'انتظر حتى يكتمل رفع الصور.';
+        return;
+      }
+      saveBtn.disabled = true;
+      errEl.textContent = '';
+      const payload = {
+        title: titleInp.value.trim(),
+        kind: kindSel.value,
+        topic: topicSel.value,
+        era: eraSel.value,
+        item_date: dateInp.value.trim(),
+        description: descTa.value.trim(),
+        image_urls: state.editImages
+      };
+      const ytVal = ytInp.value.trim();
+      if (ytVal) payload.youtube_url = ytVal;
+      else payload.youtube_id = '';
+
+      try {
+        let updated;
+        try {
+          updated = await api('/api/archive/' + encodeURIComponent(state.editingItem.id), {
+            method: 'PUT', auth: true, body: payload
+          });
+        } catch (putErr) {
+          if (putErr.status === 404 || putErr.status === 405) {
+            updated = await api('/api/archive/' + encodeURIComponent(state.editingItem.id), {
+              method: 'PATCH', auth: true, body: payload
+            });
+          } else {
+            throw putErr;
+          }
+        }
+
+        const merged = { ...state.editingItem, ...payload, ...(updated || {}) };
+        state.items = state.items.map((x) => String(x.id) === String(merged.id) ? merged : x);
+        if (state.detailItem && String(state.detailItem.id) === String(merged.id)) {
+          state.detailItem = merged;
+          renderDetailView();
+        }
+        dlg.close();
+        toast('تم تحديث المنشور: ' + (merged.ref_code || ''));
+        loadStats();
+        loadArchive();
+      } catch (ex) {
+        errEl.textContent = ex.message || 'تعذّر حفظ التعديلات.';
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    dlg.append(form);
+    document.body.append(dlg);
+    return dlg;
+  }
+
+  function openEditArchive(item) {
+    if (!item || !state.token) return;
+    const dlg = ensureEditDialog();
+    state.editingItem = item;
+    state.editImages = Array.isArray(item.image_urls) ? [...item.image_urls] : [];
+
+    const fillSelect = (sel, list, currentVal) => {
+      const opts = (list || []).map((v) => el('option', { value: v, text: v }));
+      if (currentVal && !(list || []).includes(currentVal)) {
+        opts.unshift(el('option', { value: currentVal, text: currentVal }));
+      }
+      sel.replaceChildren(...opts);
+      sel.value = currentVal || '';
+    };
+
+    $('#eHeading').textContent = 'تعديل المنشور ' + (item.ref_code || '');
+    $('#eTitle').value = item.title || '';
+    $('#eKind').value = item.kind || 'IMG';
+    fillSelect($('#eTopic'), state.cfg?.topics, item.topic);
+    fillSelect($('#eEra'), state.cfg?.eras, item.era);
+    $('#eDate').value = item.item_date || '';
+    $('#eYt').value = item.youtube_id || '';
+    $('#eDesc').value = item.description || '';
+    $('#eErr').textContent = '';
+    dlg._renderEditImages?.();
+    dlg.showModal();
   }
 
   function ensureDetailView() {
@@ -184,6 +408,27 @@
       }
     })();
 
+    const actionsRight = [
+      el('button', {
+        type: 'button',
+        class: 'btn-outline',
+        text: 'نسخ رابط البطاقة',
+        onclick: () => copyText(shareUrl, 'رابط المشاركة')
+      }),
+      state.token ? el('button', {
+        type: 'button',
+        class: 'btn-outline',
+        text: 'تعديل المنشور',
+        onclick: () => openEditArchive(it)
+      }) : null,
+      el('button', {
+        type: 'button',
+        class: 'ref',
+        text: it.ref_code || '',
+        onclick: () => copyText(it.ref_code || '', 'المرجع')
+      })
+    ];
+
     const topBar = el('div', {
       class: 'row between',
       style: 'gap:8px;flex-wrap:wrap;margin-bottom:14px;'
@@ -194,20 +439,7 @@
         text: '← رجوع للأرشيف',
         onclick: closeDetailView
       }),
-      el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;' },
-        el('button', {
-          type: 'button',
-          class: 'btn-outline',
-          text: 'نسخ رابط البطاقة',
-          onclick: () => copyText(shareUrl, 'رابط المشاركة')
-        }),
-        el('button', {
-          type: 'button',
-          class: 'ref',
-          text: it.ref_code || '',
-          onclick: () => copyText(it.ref_code || '', 'المرجع')
-        })
-      )
+      el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;' }, ...actionsRight)
     );
 
     const kids = [topBar];
@@ -264,7 +496,7 @@
         el('span', { class: 'muted', text: [it.topic, it.era, it.item_date].filter(Boolean).join(' • ') })
       ),
       el('h2', { style: 'margin:10px 0 8px;', text: it.title }),
-      it.description ? renderRichText(it.description) : null
+      it.description ? renderRichText(it.description, { collapsible: false }) : null
     );
 
     const card = el('article', {
@@ -717,7 +949,7 @@
           el('span', { class: 'badge', text: it.event_date || 'إعلان' }),
           el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
         el('h3', { text: it.title }),
-        it.body ? renderRichText(it.body) : null,
+        it.body ? renderRichText(it.body, { collapsible: true }) : null,
         el('div', { class: 'muted', text: 'النشر: ' + fmtDate(it.created_at) }),
         state.token ? el('button', {
           class: 'btn-outline', type: 'button',
@@ -749,7 +981,7 @@
             el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
           el('h3', { text: it.device_name }),
           el('div', { class: 'muted', text: [it.category, it.location_note].filter(Boolean).join(' • ') }),
-          it.notes ? renderRichText(it.notes) : null,
+          it.notes ? renderRichText(it.notes, { collapsible: true }) : null,
           it.reserved_by ? el('div', { class: 'muted', text: 'محجوز باسم: ' + it.reserved_by }) : null,
           it.contact_info ? el('div', { class: 'muted', text: 'التواصل: ' + it.contact_info }) : null,
           el('div', { class: 'row' },
@@ -795,7 +1027,7 @@
           el('button', { class: 'ref', type: 'button', dataset: { act: 'copy', ref: it.ref_code }, text: it.ref_code })),
         el('h3', { text: it.full_name }),
         el('div', { class: 'muted', text: [it.specialty, it.area_note].filter(Boolean).join(' • ') }),
-        it.description ? renderRichText(it.description) : null,
+        it.description ? renderRichText(it.description, { collapsible: true }) : null,
         it.contact_info ? el('div', { class: 'muted', text: 'التواصل: ' + it.contact_info }) : null,
         state.token ? el('button', {
           class: 'btn-outline', type: 'button',
@@ -840,7 +1072,7 @@
             el('span', { class: 'badge', text: 'عدد التصويتات: ' + votesCount })),
           el('h3', { text: it.title }),
           el('div', { class: 'muted', text: 'المقترِح: ' + proposer }),
-          it.summary ? renderRichText(it.summary) : null,
+          it.summary ? renderRichText(it.summary, { collapsible: true }) : null,
           el('div', { class: 'muted', text: 'المؤيِّدون (بالاسم الثلاثي أو الرباعي):' },
             el('ul', { style: 'margin:4px 0 8px 18px;' },
               ...(endorsers.length
@@ -968,13 +1200,18 @@
             text: it.title
           }),
           el('div', { class: 'muted', text: [it.topic, it.era, it.item_date].filter(Boolean).join(' • ') }),
-          it.description ? renderRichText(it.description) : null,
+          it.description ? renderRichText(it.description, { collapsible: true }) : null,
           el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:8px;' },
             el('button', {
               class: 'btn-bronze', type: 'button',
               dataset: { act: 'detail', id: it.id },
               text: 'فتح البطاقة منفصلة'
             }),
+            state.token ? el('button', {
+              class: 'btn-outline', type: 'button',
+              dataset: { act: 'edit', id: it.id },
+              text: 'تعديل'
+            }) : null,
             state.token ? el('button', {
               class: 'btn-outline', type: 'button',
               dataset: { act: 'del', type: 'archive', id: it.id, ref: it.ref_code },
@@ -1014,6 +1251,9 @@
       else if (act === 'detail') {
         const it = state.items.find((x) => String(x.id) === t.dataset.id);
         openItemDetail(it || t.dataset.id);
+      } else if (act === 'edit') {
+        const it = state.items.find((x) => String(x.id) === t.dataset.id);
+        if (it) openEditArchive(it);
       } else if (act === 'zoom') {
         const it = state.items.find((x) => String(x.id) === t.dataset.id);
         if (it?.image_urls?.length) openLightbox(it.image_urls, 0);
